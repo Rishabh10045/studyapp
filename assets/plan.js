@@ -1,19 +1,21 @@
 /* 30-day plan page: today highlight (Asia/Kolkata), per-block checkboxes in localStorage (plan.* keys), progress and week summaries. */
 (function () {
   "use strict";
-  var P = window.PLAN, DAYS = P.days, WEEKS = P.weeks;
+  var template = window.PLAN, P = template, DAYS = P.days, WEEKS = P.weeks;
+  var account = null;
+  var calendar = window.StudyCalendar;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function get(k, d) { try { var v = localStorage.getItem("plan." + k); return v === null ? d : v; } catch (e) { return d; } }
   function set(k, v) { try { if (v === null) localStorage.removeItem("plan." + k); else localStorage.setItem("plan." + k, v); } catch (e) { /* storage blocked */ } }
   function ck(d, i) { return "check." + d + "." + i; }
-  function isDone(d, i) { return get(ck(d, i), "") === "1"; }
-
-  function todayStr() {
-    try { return new Intl.DateTimeFormat("en-CA", { timeZone: P.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
-    catch (e) { var n = new Date(Date.now() + 330 * 60000); return n.toISOString().slice(0, 10); }
+  function blockKey(date, index) {
+    return "d" + DAYS.find(function (day) { return day.date === date; }).n + "_b" + index;
   }
-  var TODAY = todayStr();
+  function isDone(date, index) {
+    return account ? account.checks[blockKey(date, index)] === true : get(ck(date, index), "") === "1";
+  }
+  var TODAY = calendar.dateInIndia(new Date());
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function fmt(s) { var p = s.split("-"); return +p[2] + " " + MON[+p[1] - 1]; }
   function hrs(m) { return (m / 60).toFixed(m % 60 ? 1 : 0) + " h"; }
@@ -29,7 +31,7 @@
   function dayTable(d) {
     var t = startMin(d), rows = d.blocks.map(function (b, i) {
       var from = t; t += b.min + 5; var done = isDone(d.date, i);
-      return "<tr class='" + (done ? "done" : "") + "'><td><input type='checkbox' data-d='" + d.date + "' data-i='" + i + "'" + (done ? " checked" : "") + " aria-label='Mark " + esc(b.title) + " done'></td>" +
+      return "<tr class='" + (done ? "done" : "") + "'><td><input type='checkbox' data-d='" + d.date + "' data-i='" + i + "'" + (done ? " checked" : "") + (account && !account.start ? " disabled" : "") + " aria-label='Mark " + esc(b.title) + " done'></td>" +
         "<td class='when'>" + clock(from) + "–" + clock(from + b.min) + "<br><span style='color:var(--text-3)'>" + b.min + " min</span></td>" +
         "<td><span class='pill t-" + b.type + "'>" + esc(TYPE[b.type] || b.type) + "</span></td>" +
         "<td><div class='bt'>" + esc(b.title) + "</div><div class='bd'>" + esc(b.detail) + "</div>" + (b.links.length ? "<div class='bl'>" + b.links.map(linkHtml).join("") + "</div>" : "") + "</td></tr>";
@@ -40,6 +42,11 @@
   function dayPill(d) { var n = dayDone(d); return n === d.blocks.length ? "<span class='pill success'>Done</span>" : n ? "<span class='pill accent'>" + n + " / " + d.blocks.length + "</span>" : d.date < TODAY ? "<span class='pill warning'>Missed</span>" : ""; }
 
   function renderToday() {
+    if (account && !account.start) {
+      $("today-caption").textContent = "Your schedule begins when you select Start Day 1.";
+      $("today-card").innerHTML = dayTable(DAYS[0]);
+      return;
+    }
     var d = DAYS.filter(function (x) { return x.date === TODAY; })[0];
     if (d) {
       $("today-caption").textContent = "Day " + d.n + " of 30 · " + d.wd + " " + fmt(d.date) + " · " + hrs(d.min) + " (date in India time).";
@@ -86,9 +93,36 @@
   }
   function renderAll() { renderToday(); renderProgress(); renderWeeks(); renderDays(); }
 
+  window.StudyPlan = {
+    setAccount: function (state) {
+      var oldStart = P.start;
+      account = state;
+      TODAY = calendar.dateInIndia(new Date());
+      P = account ? calendar.schedule(template, calendar.dateInIndia(account.start || new Date())) : template;
+      DAYS = P.days;
+      WEEKS = P.weeks;
+      var open = Array.from(document.querySelectorAll("#day-list details[open]"));
+      renderAll();
+      if (oldStart === P.start) open.forEach(function (item) {
+        var replacement = $(item.id);
+        if (replacement) replacement.open = true;
+      });
+    }
+  };
+
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.matches && t.matches("input[type=checkbox][data-d]")) {
+      if (account) {
+        if (!account.start) return;
+        var key = blockKey(t.dataset.d, t.dataset.i);
+        t.disabled = true;
+        account.save(key, t.checked).catch(function () {
+          $("account-status").textContent = "Could not save that check. Try again.";
+          if (t.isConnected) { t.checked = !t.checked; t.disabled = false; }
+        });
+        return;
+      }
       set(ck(t.getAttribute("data-d"), t.getAttribute("data-i")), t.checked ? "1" : null);
       var open = Array.prototype.map.call(document.querySelectorAll("#day-list details[open]"), function (x) { return x.id; });
       renderAll();
@@ -106,6 +140,12 @@
   });
   $("reset").addEventListener("click", function () {
     if (!window.confirm("Clear all ticked blocks in the daily plan?")) return;
+    if (account) {
+      if (account.start) account.clear().catch(function () {
+        $("account-status").textContent = "Could not clear progress. Try again.";
+      });
+      return;
+    }
     DAYS.forEach(function (d) { d.blocks.forEach(function (b, i) { set(ck(d.date, i), null); }); });
     renderAll();
   });

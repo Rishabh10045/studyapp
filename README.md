@@ -55,3 +55,28 @@ You can also open `index.html` straight from disk. The diagrams need internet ac
 ## Adding lessons
 
 Lesson content for F01 lives in `assets/app.js` (`SLIDES`, `STAGES`, `QUIZ`). The markup is in `index.html`. To mark another lesson as written, add its topic id to `READY` in `assets/app.js`.
+
+## Learner accounts and the rolling plan
+
+The Daily Plan supports guest progress in the browser and signed-in progress across
+devices. Signed-in learners start explicitly. The server records the first start
+time, and the app projects the 30-day template onto that date in `Asia/Kolkata`.
+The daily block checkboxes are scoped to the authenticated account. Individual
+lesson player settings and completion marks still stay in the browser.
+
+To enable sign-in on GitHub Pages:
+
+1. Create a Firebase project and a web app. Enable Google and Email/Password
+   in Firebase Authentication and authorize the GitHub Pages hostname.
+2. Create a Firestore database and deploy the repository's `firestore.rules`
+   to the intended project using `firebase deploy --only firestore:rules --project PROJECT_ID`.
+3. Set `window.STUDY_FIREBASE_CONFIG` in `assets/firebase-config.js` to the web
+   app configuration. Use the public web configuration only.
+4. Deploy the static site. Verify sign-in, Start Day 1, account switching and
+   progress resuming on a second browser. Confirm another account cannot read
+   the learner's Firestore document.
+
+Firebase Auth manages credentials and account IDs. Firestore stores the start
+timestamp and block completion flags behind owner-only rules. The repository
+stores course content and rules. Keep passwords, tokens, private learner
+records and service-account keys outside GitHub.

@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /learnerPlans/{uid} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validPlan() {
+        return request.resource.data.keys().hasOnly(['startedAt', 'checks'])
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.checks is map
+          && request.resource.data.checks.size() <= 500;
+      }
+      allow get: if owner();
+      allow create: if owner() && validPlan()
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.checks.size() == 0;
+      allow update: if owner() && validPlan()
+        && request.resource.data.startedAt == resource.data.startedAt;
+    }
+  }
+}
