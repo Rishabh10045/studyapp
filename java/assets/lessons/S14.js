@@ -2,53 +2,72 @@
   "use strict";
   window.JAVA.registerLesson({
   "code": "S14",
-  "summary": "Route an order request to a service that can temporarily fail.",
+  "summary": "Orders works, but the inventory service stalls. A customer should see 'stock unknown' within the page deadline.",
   "slides": [
     {
-      "title": "Spring Cloud microservices",
-      "text": "Route an order request to a service that can temporarily fail.",
-      "m": "flowchart LR\n  A[\"Input or request\"] --> B[\"Validate and apply design\"] --> C[\"Result or state\"]"
+      "title": "Spring Cloud and service resilience",
+      "text": "Orders works, but the inventory service stalls. A customer should see 'stock unknown' within the page deadline.",
+      "m": "flowchart LR\n  U[Browser] --> G[Spring Cloud Gateway]\n  G --> O[Orders API]\n  O --> B{Inventory circuit}\n  B --> I[Inventory lookup]\n  B --> F[Stock unknown]\n  C[Config and discovery] -.-> O"
     },
     {
-      "title": "Walk through the design",
-      "text": "Separate central configuration, edge routing and service calls. Set a deadline, bound concurrent requests, and open a circuit after repeated downstream failures.",
-      "code": "var result = circuitBreaker.run(() -> orders.find(id), error -> fallback(id));"
+      "title": "Trace the workflow",
+      "text": "Give the inventory client its own timeout. The circuit breaker counts configured failures, opens when the threshold is crossed and rejects later calls quickly. Half-open admits a small probe set. A bulkhead limits concurrent work while calls are still hanging. Route names and deadlines are centrally configured for this exercise. A service registry resolves targets when they change."
     },
     {
-      "title": "Trade-off",
-      "text": "Retries on unsafe writes can duplicate effects. Use idempotency and stay within the caller's deadline."
+      "title": "Worked implementation",
+      "text": "The first slow lookup returns UNKNOWN after the configured client limit.",
+      "code": "InventoryStatus status = breaker.run(\n    () -> inventoryClient.find(sku),\n    failure -> InventoryStatus.UNKNOWN\n);",
+      "lang": "java"
     },
     {
-      "title": "Hands-on exercise",
-      "text": "Simulate a slow downstream and verify fallback, timeout and recovery."
+      "title": "Change the constraints",
+      "text": "Retry only when the operation permits repeat execution and the total fits the caller deadline. A read fallback can show 'stock unknown'; a checkout should pause until real stock can be checked."
+    },
+    {
+      "title": "Verify the behavior",
+      "text": "Create an inventory fixture with a 2-second delay and configure a client timeout of 200 ms. Send enough requests to reach the configured minimum call count. Observe timeout then open behavior, turn the fixture healthy and verify half-open probes. Preserve UNKNOWN separately from OUT_OF_STOCK."
     }
   ],
-  "practice": [
-    {
-      "level": "Practice",
-      "q": "Route an order request to a service that can temporarily fail.",
-      "a": [
-        "Separate central configuration, edge routing and service calls. Set a deadline, bound concurrent requests, and open a circuit after repeated downstream failures.",
-        "Retries on unsafe writes can duplicate effects. Use idempotency and stay within the caller's deadline."
-      ]
-    }
+  "examples": [
+    [
+      "Timeout",
+      "The first slow lookup returns UNKNOWN after the configured client limit."
+    ],
+    [
+      "Open circuit",
+      "Another lookup returns UNKNOWN without the outgoing HTTP call."
+    ]
+  ],
+  "pitfalls": [
+    "Returning out-of-stock when the inventory service is unreachable.",
+    "Retrying writes without idempotency or retrying after the caller deadline."
   ],
   "quiz": [
     [
-      "Which design matches this lesson’s scenario?",
+      "What protects the app while multiple slow calls are already in flight?",
       [
-        "Separate central configuration, edge routing and service calls. Set a deadline, bound concurrent requests, and open a circuit after repeated downstream failures.",
-        "Use shared mutable state without checking failure cases.",
-        "Treat all retries as new independent work."
+        "Longer timeout",
+        "A concurrency bulkhead",
+        "Config Server"
       ],
-      0,
-      "Retries on unsafe writes can duplicate effects. Use idempotency and stay within the caller's deadline."
+      1,
+      "A bulkhead bounds simultaneous client work. The circuit reacts to observed failures."
     ]
   ],
+  "practice": [
+    {
+      "level": "Medium",
+      "q": "Create an inventory fixture with a 2-second delay and configure a client timeout of 200 ms. Send enough requests to reach the configured minimum call count. Observe timeout then open behavior, turn the fixture healthy and verify half-open probes. Preserve UNKNOWN separately from OUT_OF_STOCK.",
+      "a": [
+        "The first slow lookup returns UNKNOWN after the configured client limit.",
+        "Another lookup returns UNKNOWN without the outgoing HTTP call.",
+        "Retry only when the operation permits repeat execution and the total fits the caller deadline. A read fallback can show 'stock unknown'; a checkout should pause until real stock can be checked."
+      ]
+    }
+  ],
   "recap": [
-    "Separate central configuration, edge routing and service calls. Set a deadline, bound concurrent requests, and open a circuit after repeated downstream failures.",
-    "Retries on unsafe writes can duplicate effects. Use idempotency and stay within the caller's deadline.",
-    "Simulate a slow downstream and verify fallback, timeout and recovery."
+    "A bulkhead bounds simultaneous client work. The circuit reacts to observed failures.",
+    "Retry only when the operation permits repeat execution and the total fits the caller deadline. A read fallback can show 'stock unknown'; a checkout should pause until real stock can be checked."
   ]
 });
 })();

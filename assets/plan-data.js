@@ -13,7 +13,7 @@ window.PLAN = {
     "DSA: arrays & hashing, two pointers, sliding window, stack, binary search, linked list",
     "Java J01–J09: memory, OOP, contracts, exceptions, generics, collections, HashMap, ConcurrentHashMap",
     "LLD: OOP, SOLID, UML, Singleton, Factory, Builder",
-    "Weekend: Tic-Tac-Toe + LRU Cache machine coding; URL shortener + rate limiter designs"
+    "Intensive sessions: Tic-Tac-Toe + LRU Cache machine coding; URL shortener + rate limiter designs"
    ],
    "days": 7,
    "min": 1890
@@ -27,7 +27,7 @@ window.PLAN = {
     "DSA: trees, heaps, tries, backtracking, graphs (BFS/DFS, topo sort, Dijkstra)",
     "Java J10–J22: lambdas, Streams, Java 17/21, threads, pools, JMM, locks, atomics, synchronizers, CompletableFuture",
     "LLD: Strategy, Observer, State, Command, Template Method, Decorator, Adapter, CoR, Proxy",
-    "Weekend: Parking Lot + Vending Machine; News feed + distributed cache with SQL/NoSQL, sharding, consistent hashing, CAP"
+    "Intensive sessions: Parking Lot + Vending Machine; News feed + distributed cache with SQL/NoSQL, sharding, consistent hashing, CAP"
    ],
    "days": 7,
    "min": 1890
@@ -41,7 +41,7 @@ window.PLAN = {
     "DSA: intervals, greedy, 1-D and 2-D DP, bit manipulation, two heaps, mixed timed sets",
     "Java J23–J27 + GC; Spring S01–S07 (DI, Boot, REST, validation, JPA, transactions)",
     "HLD: queues, real-time, API design, microservices, observability, idempotency, IDs",
-    "Weekend: Splitwise + Elevator; WhatsApp + BookMyShow designs; start the Spring Boot practice service"
+    "Intensive sessions: Splitwise + Elevator; WhatsApp + BookMyShow designs; start the Spring Boot practice service"
    ],
    "days": 7,
    "min": 1890
@@ -55,7 +55,7 @@ window.PLAN = {
     "Daily mocks: LLD, HLD, Java/Spring, a mock OA and a full-loop simulation",
     "Spring S08–S14 + Spring AI S17–S24; build a Spring AI service with RAG, a tool call and memory",
     "FDE decomposition cases ×2 + STAR stories + project pitch",
-    "Gap-filling on 10 Dec, light day on 11 Dec"
+    "Day 29: gap-filling. Day 30: light review and interview logistics."
    ],
    "days": 9,
    "min": 2220
@@ -138,7 +138,7 @@ window.PLAN = {
    ],
    "n": 1,
    "wd": "Thursday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 1
   },
@@ -211,13 +211,13 @@ window.PLAN = {
    ],
    "n": 2,
    "wd": "Friday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 1
   },
   {
    "date": "2026-11-14",
-   "focus": "Weekend 1: first machine-coding round + first HLD design",
+   "focus": "Intensive session: first machine-coding round + first HLD design",
    "blocks": [
     {
      "type": "dsa",
@@ -252,7 +252,7 @@ window.PLAN = {
      "type": "mc",
      "min": 90,
      "title": "Machine coding (90 min): Tic-Tac-Toe",
-     "detail": "Read the machine-coding approach (F32) for 10 min first. Then timer: requirements 10 · class diagram 15 · code 55 · demo + edge cases 10. Support N×N and 2+ players. Compare with the model answer only after.",
+     "detail": "Read the machine-coding approach (F32) for 10 min. Then use 10 min for requirements, 15 for the class diagram, 45 for code, and 10 for the demo and edge cases. Support N×N and 2+ players. Compare with the model answer only after.",
      "links": [
       {
        "k": "lesson",
@@ -332,13 +332,13 @@ window.PLAN = {
    ],
    "n": 3,
    "wd": "Saturday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 1
   },
   {
    "date": "2026-11-15",
-   "focus": "Weekend 1: LRU cache, caching + rate limiting design, weekly review",
+   "focus": "Intensive session: LRU cache, caching + rate limiting design, weekly review",
    "blocks": [
     {
      "type": "dsa",
@@ -428,7 +428,7 @@ window.PLAN = {
    ],
    "n": 4,
    "wd": "Sunday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 1
   },
@@ -484,7 +484,7 @@ window.PLAN = {
      "type": "hands",
      "min": 40,
      "title": "Hands-on coding",
-     "detail": "Draw Saturday's Tic-Tac-Toe as a correct class diagram. Implement a generic Stack<T> on ArrayDeque and a min-heap use of PriorityQueue with a Comparator.",
+     "detail": "Draw Day 3's Tic-Tac-Toe as a correct class diagram. Implement a generic Stack<T> on ArrayDeque and a min-heap use of PriorityQueue with a Comparator.",
      "links": []
     },
     {
@@ -503,7 +503,7 @@ window.PLAN = {
    ],
    "n": 5,
    "wd": "Monday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 1
   },
@@ -583,7 +583,7 @@ window.PLAN = {
    ],
    "n": 6,
    "wd": "Tuesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 1
   },
@@ -663,7 +663,7 @@ window.PLAN = {
    ],
    "n": 7,
    "wd": "Wednesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 1
   },
@@ -743,7 +743,7 @@ window.PLAN = {
    ],
    "n": 8,
    "wd": "Thursday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 2
   },
@@ -799,7 +799,7 @@ window.PLAN = {
      "type": "hands",
      "min": 40,
      "title": "Hands-on coding",
-     "detail": "Model a payment result as a sealed interface + records and handle it with a pattern-matching switch. Build a tiny in-process event bus using Observer.",
+     "detail": "Model a payment result as a sealed interface and records. Handle each case with instanceof pattern variables on Java 17. After J14, try the equivalent pattern-matching switch on Java 21. Build a tiny in-process event bus using Observer.",
      "links": []
     },
     {
@@ -823,13 +823,13 @@ window.PLAN = {
    ],
    "n": 9,
    "wd": "Friday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 2
   },
   {
    "date": "2026-11-21",
-   "focus": "Weekend 2: Parking Lot, data layer + News feed, multithreading starts",
+   "focus": "Intensive session: Parking Lot, data layer + News feed, multithreading starts",
    "blocks": [
     {
      "type": "dsa",
@@ -932,13 +932,13 @@ window.PLAN = {
    ],
    "n": 10,
    "wd": "Saturday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 2
   },
   {
    "date": "2026-11-22",
-   "focus": "Weekend 2: Vending Machine (State), sharding + distributed cache, weekly review",
+   "focus": "Intensive session: Vending Machine (State), sharding + distributed cache, weekly review",
    "blocks": [
     {
      "type": "dsa",
@@ -1049,7 +1049,7 @@ window.PLAN = {
    ],
    "n": 11,
    "wd": "Sunday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 2
   },
@@ -1136,7 +1136,7 @@ window.PLAN = {
    ],
    "n": 12,
    "wd": "Monday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 2
   },
@@ -1225,7 +1225,7 @@ window.PLAN = {
    ],
    "n": 13,
    "wd": "Tuesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 2
   },
@@ -1305,7 +1305,7 @@ window.PLAN = {
    ],
    "n": 14,
    "wd": "Wednesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 2
   },
@@ -1392,7 +1392,7 @@ window.PLAN = {
    ],
    "n": 15,
    "wd": "Thursday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 3
   },
@@ -1466,21 +1466,21 @@ window.PLAN = {
      "links": [
       {
        "k": "link",
-       "t": "LLD Qs · Concurrency",
-       "h": "lld/interview.html#q66"
+       "t": "LLD Qs · Thread-safe Singleton",
+       "h": "lld/interview.html#q22"
       }
      ]
     }
    ],
    "n": 16,
    "wd": "Friday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 3
   },
   {
    "date": "2026-11-28",
-   "focus": "Weekend 3: Splitwise, queues + WhatsApp, concurrency mock",
+   "focus": "Intensive session: Splitwise, queues + WhatsApp, concurrency mock",
    "blocks": [
     {
      "type": "dsa",
@@ -1576,13 +1576,13 @@ window.PLAN = {
    ],
    "n": 17,
    "wd": "Saturday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 3
   },
   {
    "date": "2026-11-29",
-   "focus": "Weekend 3: Elevator, BookMyShow HLD, Spring core, weekly review",
+   "focus": "Intensive session: Elevator, BookMyShow HLD, Spring core, weekly review",
    "blocks": [
     {
      "type": "dsa",
@@ -1671,7 +1671,7 @@ window.PLAN = {
    ],
    "n": 18,
    "wd": "Sunday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 3
   },
@@ -1727,7 +1727,7 @@ window.PLAN = {
      "type": "hands",
      "min": 40,
      "title": "Hands-on: start the practice service",
-     "detail": "start.spring.io: Spring Boot 3 with Web, Validation, Data JPA, H2, Actuator. Build /orders CRUD with dev/prod profiles. Keep this repo: week 4's Spring AI project builds on it.",
+     "detail": "start.spring.io: Spring Boot 3 with Web, Validation, Data JPA, H2, Actuator. Build /orders CRUD with dev/prod profiles. Keep this service as your REST and persistence practice. Week 4 supplies a separate Spring AI fixture lab.",
      "links": []
     },
     {
@@ -1746,7 +1746,7 @@ window.PLAN = {
    ],
    "n": 19,
    "wd": "Monday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 3
   },
@@ -1828,7 +1828,7 @@ window.PLAN = {
    ],
    "n": 20,
    "wd": "Tuesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 3
   },
@@ -1903,7 +1903,7 @@ window.PLAN = {
    ],
    "n": 21,
    "wd": "Wednesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 3
   },
@@ -1975,7 +1975,7 @@ window.PLAN = {
    ],
    "n": 22,
    "wd": "Thursday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 4
   },
@@ -2057,13 +2057,13 @@ window.PLAN = {
    ],
    "n": 23,
    "wd": "Friday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 4
   },
   {
    "date": "2026-12-05",
-   "focus": "Weekend 4: mock OA, BookMyShow LLD, Uber HLD, Spring mock",
+   "focus": "Intensive session: mock OA, BookMyShow LLD, Uber HLD, Spring mock",
    "blocks": [
     {
      "type": "dsa",
@@ -2151,13 +2151,13 @@ window.PLAN = {
    ],
    "n": 24,
    "wd": "Saturday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 4
   },
   {
    "date": "2026-12-06",
-   "focus": "Weekend 4: Spring AI kick-off, rate limiter LLD, payments HLD, weekly review",
+   "focus": "Intensive session: Spring AI kick-off, rate limiter LLD, payments HLD, weekly review",
    "blocks": [
     {
      "type": "dsa",
@@ -2191,9 +2191,15 @@ window.PLAN = {
     {
      "type": "project",
      "min": 60,
-     "title": "Spring AI mini-project: kick-off",
-     "detail": "In the practice service add Spring AI with a /ask endpoint using ChatClient, returning a record via structured output. You need an LLM API key or a local model (e.g. Ollama).",
-     "links": []
+     "title": "Spring AI lab: verified extraction",
+     "detail": "Open java/labs/spring-ai in the repository. With Java 21 and Maven, run the fixture tests and send the two sample POST /price inputs. Verify 200 for supported evidence and 422 when the model proposal disagrees with the source. The default profile uses a local fixture and needs no API key.",
+     "links": [
+      {
+       "k": "link",
+       "t": "Spring AI lab · Setup and fixtures",
+       "h": "java/labs/spring-ai/README.md"
+      }
+     ]
     },
     {
      "type": "mc",
@@ -2233,7 +2239,7 @@ window.PLAN = {
    ],
    "n": 25,
    "wd": "Sunday",
-   "weekend": true,
+   "intensive": true,
    "min": 420,
    "week": 4
   },
@@ -2274,7 +2280,7 @@ window.PLAN = {
      "type": "project",
      "min": 45,
      "title": "Spring AI mini-project: RAG",
-     "detail": "Ingest 10–20 markdown docs (your own study notes work) into a vector store (in-memory to start) and answer with the source file names.",
+     "detail": "Extend the extraction lab with the three synthetic policy passages in S19. Compare keyword and semantic retrieval when an embedding model is available. Test one answerable question and one that should abstain, and record cited passage IDs.",
      "links": []
     },
     {
@@ -2308,7 +2314,7 @@ window.PLAN = {
    ],
    "n": 26,
    "wd": "Monday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 4
   },
@@ -2349,7 +2355,7 @@ window.PLAN = {
      "type": "project",
      "min": 45,
      "title": "Spring AI mini-project: tools + memory",
-     "detail": "Add a tool getOrderStatus(orderId) that reads your /orders table, plus per-session chat memory. Log prompts and token counts.",
+     "detail": "Use fabricated orders. Add a getOrderStatus(orderId) tool that checks access to the order, and scope chat memory to the authenticated user and session. Test two separate sessions. Record token counts and timings without storing raw prompts or order details.",
      "links": []
     },
     {
@@ -2392,7 +2398,7 @@ window.PLAN = {
    ],
    "n": 27,
    "wd": "Tuesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 4
   },
@@ -2440,7 +2446,7 @@ window.PLAN = {
      "type": "project",
      "min": 45,
      "title": "Spring AI mini-project: polish",
-     "detail": "Dockerfile, README with an architecture diagram, 5 eval questions with expected answers, and a 2-minute demo script. This is your FDE 'show me something you built' story.",
+     "detail": "Run the lab scoring test and add five labeled inputs with expected evidence. Package the JAR and use the lab Dockerfile if a container runtime is available. Prepare a two-minute demo with results, limits and your own changes.",
      "links": []
     },
     {
@@ -2516,7 +2522,7 @@ window.PLAN = {
    ],
    "n": 28,
    "wd": "Wednesday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 4
   },
@@ -2601,7 +2607,7 @@ window.PLAN = {
    ],
    "n": 29,
    "wd": "Thursday",
-   "weekend": false,
+   "intensive": false,
    "min": 210,
    "week": 4
   },
@@ -2652,7 +2658,7 @@ window.PLAN = {
    "note": "Light day by design: about 2 hours, no new topics.",
    "n": 30,
    "wd": "Friday",
-   "weekend": false,
+   "intensive": false,
    "min": 120,
    "week": 4
   }

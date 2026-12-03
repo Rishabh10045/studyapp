@@ -28,7 +28,7 @@
       if (s.k === "parts") {
         h = "<div style='font-size:13px;margin-bottom:6px'>Sent in this order: " + REC.sends.map(function (x) { return "<code>" + x.key + ":" + x.value + "</code>"; }).join(" → ") + "</div>" +
           cols(function (p) { return "<b>orders-" + p + "</b>" + REC.sends.filter(function (x) { return x.partition === p; }).map(function (x) { return cell(x.key, "offset " + x.offset + " · " + x.key + " · " + x.value, ctx); }).join(""); });
-        note = "`kafkaTemplate.send(\"orders\", key, value)` hashes the **key** (murmur2 mod 3). Every order from **asha** went to partition 0 with offsets 0, 1, 2 in the order sent, so one customer's events stay **ordered**. Ordering is guaranteed only **within** a partition; across partitions there is none. Offsets are per partition.";
+        note = "`kafkaTemplate.send(\"orders\", key, value)` hashes the **key** (murmur2 mod 3). Every order from **asha** went to partition 0 with offsets 0, 1, 2 in the order sent, so one customer's events stay **ordered**. Ordering is guaranteed only **within** a partition. Per-key ordering assumes the routing stays stable, including the partition count, partitioner and key encoding. Offsets are per partition.";
       } else if (s.k === "groups") {
         var g = function (name) { var by = {}; REC.consumed.filter(function (l) { return l.indexOf(name + "|") === 0; }).forEach(function (l) { var p = l.split("|"); (by[p[1]] = by[p[1]] || []).push(p); }); return by; };
         ["billing", "analytics"].forEach(function (name) {
@@ -296,7 +296,7 @@ System.exit(0);   // the cached test context (and its broker) would otherwise ke
     examplesHeading: "Where this shows up at work",
     examples: [
       ["Order pipeline", "order-service publishes `OrderPlaced` keyed by order id; billing, inventory, notifications and analytics each consume it in their own group."],
-      ["Payment events", "Payment updates are keyed by payment id so `AUTHORIZED` is always processed before `CAPTURED`; consumers are idempotent on event id."],
+      ["Payment events", "Payment updates use a stable partition assignment by payment id. Consumers handle duplicates and validate state transitions if retries can reorder processing."],
       ["Activity tracking", "Clickstream events go to a 48-partition topic consumed by real-time dashboards and a data-lake sink."],
       ["Lag incident", "A consumer's downstream API slows down; lag on `orders` climbs to 2 million and alerts fire before customers notice missing emails."],
       ["Poison pill", "A producer deploys a new JSON field type; consumers without `ErrorHandlingDeserializer` crash-loop on the same record until someone skips the offset."],
@@ -348,7 +348,7 @@ System.exit(0);   // the cached test context (and its broker) would otherwise ke
           "Partition: ordered append-only log; unit of parallelism and ordering.",
           "Offset: position of a record within a partition.",
           "Consumer group: consumers sharing work; each partition is read by one member; each group gets all records."] },
-      { level: "Easy", q: "Show that the same key always maps to the same partition.",
+      { level: "Easy", q: "Show that the same key maps to the same partition for a fixed partitioner and partition count.",
         a: ["Kafka's default partitioner uses murmur2(key) mod partitions.", "Compute it for a few keys."],
         code: `for (String key : List.of("order-17", "order-42", "order-17", "order-99", "order-42"))
     System.out.println(key + " -> " + org.apache.kafka.common.utils.Utils.toPositive(org.apache.kafka.common.utils.Utils.murmur2(key.getBytes())) % 6);` },

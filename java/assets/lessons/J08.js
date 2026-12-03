@@ -40,7 +40,7 @@
       ctx.H.renderDiagram(q("dg"), L.join("\n"));
       var longest = 0; for (var b = 0; b < s.cap; b++) longest = Math.max(longest, s.keys.filter(function (k) { return idx(k, s.cap) === b; }).length);
       var res = q("res"); res.className = "result" + (longest > 1 ? " warn" : "");
-      res.innerHTML = "<p>" + ctx.md("Longest chain: **" + longest + "**. Lookups cost O(1 + chain length). A real `HashMap` converts a chain to a red-black tree once it reaches **8** nodes (if the table has ≥ 64 buckets; otherwise it resizes instead), keeping worst-case lookups O(log n).") + "</p>";
+      res.innerHTML = "<p>" + ctx.md("Longest chain: **" + longest + "**. Lookups cost O(1 + chain length). OpenJDK can treeify a long bin when the table has at least 64 buckets. The tree lets a lookup take one branch when hashes or a usable key ordering distinguish the candidates. With indistinguishable hash ties, a missing lookup may visit many nodes.") + "</p>";
       q("log").textContent = s.log.slice(-6).join("\n") || "Press put().";
       q("put").disabled = s.keys.filter(function (k) { return k !== "Aa" && k !== "BB"; }).length >= KEYS.length - 2;
     }
@@ -85,7 +85,7 @@ System.out.println("put existing key returns old value: " + fares.put("DEL-BLR",
 System.out.println("get hit " + fares.get("DEL-BLR") + ", get miss " + fares.get("DEL-GOI"));
 fares.put(null, 0);                                   // HashMap allows one null key (bucket 0)
 System.out.println("null key → " + fares.get(null) + ", containsKey(null) " + fares.containsKey(null));`,
-      points: ["`get` returning `null` is ambiguous (missing key or null value): use `containsKey` or `getOrDefault`", "Average O(1) for `get`/`put`/`remove`; worst case O(log n) per bucket thanks to treeification (O(n) before Java 8)"] },
+      points: ["`get` returning `null` is ambiguous (missing key or null value): use `containsKey` or `getOrDefault`", "Expected O(1) with well-distributed hashes. A tree bin gives O(log n) search when the lookup can choose one branch at each step. Equal hashes without a usable ordering can still cause O(n) lookup."] },
     { title: "Load factor, resizing and pre-sizing",
       text: "When `size` exceeds `capacity × loadFactor`, the table **doubles**. Because capacity is a power of two, each node either stays at index `i` or moves to `i + oldCap`, decided by one bit (`hash & oldCap`): the chain is split into a \"lo\" and \"hi\" list in one pass, preserving order, no recomputing of `hashCode`. Resizing is O(n) and allocates a new array, so **pre-size** maps when you know roughly how many entries you'll put.",
       code: `int expected = 1_000;
@@ -102,22 +102,46 @@ for (String k : List.of("DEL", "BOM", "BLR", "MAA")) {
 }`,
       points: ["`new HashMap<>(n)` sets **capacity**, not \"room for n entries\": `HashMap.newHashMap(n)` (Java 19) is what most people mean", "Requested capacities round up to the next power of two (`tableSizeFor`)", "Lower load factor = fewer collisions, more memory; 0.75 is a good default", "Use the widget: it uses the same hash, spread, index and split rules as `java.util.HashMap` (checked against the real class)"] },
     { title: "Collisions and treeification",
-      text: "Different keys can share a bucket because their (spread) hashes are equal or simply map to the same index. Lookups then walk the chain, costing O(chain length). Since Java 8, a chain of **8+** nodes in a table of **64+** buckets is converted to a **red-black tree** ordered by hash (and by `compareTo` if keys are `Comparable`), so a flood of colliding keys (e.g. an attacker posting crafted parameter names) degrades lookups to O(log n) rather than O(n).",
-      code: `// "Aa" and "BB" have the same String.hashCode(); concatenations multiply collisions
-List<String> seeds = List.of("Aa", "BB");
-List<String> colliding = new ArrayList<>(List.of(""));
-for (int round = 0; round < 10; round++) {                       // 2^10 = 1024 strings with ONE hash code
-    List<String> next = new ArrayList<>();
-    for (String prefix : colliding) for (String s : seeds) next.add(prefix + s);
-    colliding = next;
-}
-System.out.println(colliding.size() + " keys, distinct hashCodes: " + colliding.stream().map(String::hashCode).distinct().count());
-Map<String, Integer> map = new HashMap<>();
-for (String k : colliding) map.put(k, k.length());
-long t0 = System.nanoTime();
-for (int r = 0; r < 200; r++) for (String k : colliding) map.get(k);
-System.out.println("all found: " + colliding.stream().allMatch(map::containsKey) + " (tree bins keep this fast: Strings are Comparable)");`,
-      points: ["Treeification helps most when keys are `Comparable` (like `String`); otherwise ties fall back to slower tie-breaking", "A bad `hashCode` (e.g. constant) still hurts: every key goes to one tree", "Java also caps request parameter counts in servers (Tomcat `maxParameterCount`) as defence in depth"] },
+      text: "Different keys can share a bucket because their spread hashes are equal or map to the same index. In OpenJDK, appending to a long bin can convert it to a red-black tree when capacity is at least 64. A tree search can choose one branch if the hashes differ, or if equal-hash keys have a usable natural ordering. With equal hashes and no usable order, equality checks can search both branches. Treeification thresholds are implementation details.",
+      code: `import java.util.HashMap;
+import java.util.function.IntFunction;
+
+class CollisionProbe {
+    static int equalityChecks;
+
+    record UnorderedKey(int id) {
+        @Override public int hashCode() { return 1; }
+        @Override public boolean equals(Object other) {
+            equalityChecks++;
+            return other instanceof UnorderedKey key && id == key.id;
+        }
+    }
+
+    record OrderedKey(int id) implements Comparable<OrderedKey> {
+        @Override public int hashCode() { return 1; }
+        @Override public int compareTo(OrderedKey other) {
+            return Integer.compare(id, other.id);
+        }
+        @Override public boolean equals(Object other) {
+            equalityChecks++;
+            return other instanceof OrderedKey key && id == key.id;
+        }
+    }
+
+    static <K> int missingLookup(IntFunction<K> key) {
+        var map = new HashMap<K, Integer>(2048);
+        for (int i = 0; i < 1024; i++) map.put(key.apply(i), i);
+        equalityChecks = 0;
+        if (map.containsKey(key.apply(1024))) throw new AssertionError();
+        return equalityChecks;
+    }
+
+    public static void main(String[] args) {
+        System.out.println("unordered checks: " + missingLookup(UnorderedKey::new));
+        System.out.println("ordered checks: " + missingLookup(OrderedKey::new));
+    }
+}`,
+      points: ["A key ordering can guide a search only if it distinguishes the unequal keys that have the same hash. OpenJDK insertion uses a tie-breaking order for other keys, but a later equal key need not have the same identity.", "A bad `hashCode` (e.g. constant) still hurts: every key goes to one tree", "Save as CollisionProbe.java and run `java CollisionProbe.java` with OpenJDK 21. On the tested JDK the missing unordered lookup makes 1,025 equality checks while the ordered one makes far fewer. Counts are implementation observations."] },
     { title: "The Map API you should know",
       text: "Since Java 8, `Map` has atomic-looking compound operations that replace verbose get-check-put code: `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `computeIfPresent`, `compute` and `merge`. They're cleaner, do one hash lookup, and on `ConcurrentHashMap` they're **atomic** (J09). Iterate with `entrySet()` (or `forEach`), not `keySet()` + `get`.",
       code: `List<String> searches = List.of("DEL-BLR", "BOM-GOI", "DEL-BLR", "CCU-MAA", "DEL-BLR", "BOM-GOI");
@@ -285,7 +309,8 @@ System.out.println(byGate.get("A3").start() + " | next after 08:00: " + byTime.c
     quiz: [
       { q: "How does HashMap compute the bucket index?", options: ["hashCode() % n", "(h ^ (h >>> 16)) & (n - 1)", "Random", "key.toString().length()"], answer: 1, why: "Spread the high bits, mask with power-of-two capacity minus one." },
       { q: "Default capacity and load factor of HashMap?", options: ["10 and 1.0", "16 and 0.75", "8 and 0.5", "32 and 0.75"], answer: 1, why: "Threshold 12." },
-      { q: "When does a bucket become a red-black tree?", options: ["Never", "When it has ≥ 8 nodes and the table has ≥ 64 buckets", "On every collision", "When size > threshold"], answer: 1, why: "Otherwise the table resizes first." },
+      { q: "When can an OpenJDK HashMap convert a long list bin into a red-black tree?", options: ["Never", "When adding to a bin with at least 8 existing nodes and capacity is at least 64", "On every collision", "When size > threshold"], answer: 1, why: "Otherwise the table resizes first." },
+      { q: "A tree bin contains keys with the same hash and no usable key order. What can happen when looking up a missing key?", options: ["At most one equals check", "A ClassCastException for every lookup", "A search can visit both branches and perform linear work", "The bin must immediately convert to a list"], answer: 2, why: "Without a usable ordering, the lookup cannot always rule out either subtree." },
       { q: "During a resize from 16 to 32, a node at index 5 moves to…", options: ["Any index", "5 or 21, decided by hash & 16", "10", "0"], answer: 1, why: "One extra bit decides lo or hi." },
       { q: "How is HashSet implemented?", options: ["A sorted array", "A HashMap with a dummy value", "A red-black tree", "A linked list"], answer: 1, why: "add(e) is map.put(e, PRESENT) == null." },
       { q: "Which collection gives the greatest key ≤ x in O(log n)?", options: ["HashMap", "LinkedHashMap", "TreeMap (floorKey)", "EnumMap"], answer: 2, why: "NavigableMap." },
@@ -298,7 +323,7 @@ System.out.println(byGate.get("A3").start() + " | next after 08:00: " + byTime.c
         ["Concept", "Detail"],
         ["Index", "`(h ^ h >>> 16) & (n - 1)`; n power of 2"],
         ["Resize", "size > 0.75n → 2n; nodes stay at i or move to i + oldCap"],
-        ["Treeify", "Chain ≥ 8 and n ≥ 64; untreeify ≤ 6"],
+        ["Treeify", "OpenJDK: a put into a bin with 8 existing nodes can treeify at capacity ≥ 64. Resize splits with ≤ 6 entries become lists."],
         ["Pre-size", "`HashMap.newHashMap(expected)` (Java 19+)"],
         ["Idioms", "`merge(k,1,Integer::sum)`, `computeIfAbsent(k, x -> new ArrayList<>())`"],
         ["LRU", "`LinkedHashMap(16, .75f, true)` + `removeEldestEntry`"],
@@ -307,7 +332,7 @@ System.out.println(byGate.get("A3").start() + " | next after 08:00: " + byTime.c
       cards: [
         { title: "Navigable cheats", items: ["floor ≤", "ceiling ≥", "lower <", "higher >", "headMap(to) / tailMap(from)", "pollFirstEntry"] },
         { title: "Nulls", items: ["HashMap: 1 null key", "TreeMap: no null key (natural)", "CHM: no nulls at all", "Map.of: no nulls"] },
-        { title: "Say in interviews", items: ["Average O(1), worst O(log n) since Java 8", "Power-of-two masking", "Treeification vs hash flooding", "HashSet = HashMap", "Choose by query pattern"] }]
+        { title: "Say in interviews", items: ["Expected O(1) with good hash dispersion; same-hash unordered searches can be linear", "Power-of-two masking", "Treeification vs hash flooding", "HashSet = HashMap", "Choose by query pattern"] }]
     },
     practice: [
       { level: "Easy", q: "Explain how `HashMap.put` works internally.",
@@ -315,7 +340,7 @@ System.out.println(byGate.get("A3").start() + " | next after 08:00: " + byTime.c
           "If the table is null/empty, allocate it (default 16).",
           "Index `i = (n - 1) & hash`. Empty bucket → place a new `Node`.",
           "Otherwise walk the bucket: if a node has the same hash and (same reference or `equals`), replace its value and return the old one.",
-          "If not found, append a new node (or insert into the tree bin). If the chain reaches 8, treeify (or resize if the table is < 64).",
+          "If not found, append a new node (or insert into the tree bin). When insertion triggers treeification, OpenJDK resizes instead if the table is below 64 buckets.",
           "Increment `size` and `modCount`; if `size > threshold`, resize (double, split chains).",
           "Return `null` (no previous value)."] },
       { level: "Easy", q: "HashMap vs LinkedHashMap vs TreeMap: when do you use each?",
@@ -405,7 +430,7 @@ System.out.println("next free from 9: " + room.nextFree(9));`,
           "Hash maps can't answer \"nearest key\" questions; that's the point of NavigableMap."] },
       { level: "Hard", q: "Why can a HashMap degrade, and what did Java 8 change? How would you defend a public API against hash flooding?",
         a: ["If many keys share a bucket (bad `hashCode`, or crafted inputs like the `Aa`/`BB` family for `String`), each lookup walks a long chain: O(n), and inserting n keys is O(n²): a CPU denial of service.",
-          "Java 8 converts long chains (≥ 8, table ≥ 64) into red-black trees, bounding lookups at O(log n); for `Comparable` keys like String the tree orders colliding keys efficiently.",
+          "OpenJDK can convert long chains to red-black trees. A useful ordering, such as String.compareTo for distinct strings, lets the lookup choose a branch and makes the bin search O(log n). Same-hash keys with no usable order can still require O(n) checks.",
           "Defences: cap the number of parameters/headers/JSON fields per request (Tomcat `maxParameterCount`, Jackson stream read constraints), limit request sizes, and don't use attacker-controlled data as keys in unbounded maps.",
           "Other languages randomise string hashing per process; Java can't change `String.hashCode` (it's specified), hence the tree approach."] },
       { level: "Hard", q: "Compare memory and speed of `HashMap<Integer, Integer>`, `TreeMap<Integer, Integer>` and a sorted `int[]` for 1M read-mostly entries.",
@@ -436,7 +461,7 @@ System.out.println(fares.get("DEL-BLR", 50) + "|" + fares.get("DEL-BLR", 150) + 
     recap: [
       "HashMap = power-of-two array of buckets; index `(h ^ h >>> 16) & (n-1)`; chains compare hash, reference, then equals.",
       "Resize at size > 0.75 × capacity: double and split each chain into stay / move-by-oldCap; pre-size with `HashMap.newHashMap(n)`.",
-      "Long chains (≥ 8, table ≥ 64) become red-black trees: worst case O(log n) instead of O(n).",
+      "OpenJDK treeifies sufficiently long bins. Distinguishable hashes or orderable ties support O(log n) search. Equal hashes without a usable order can still require O(n) checks.",
       "HashSet/LinkedHashSet/TreeSet wrap the matching maps; LinkedHashMap gives insertion or access order (LRU); TreeMap gives sorted, navigable O(log n) operations.",
       "Know the compound Map API, null rules, EnumMap/IdentityHashMap/WeakHashMap, and choose by query pattern."
     ]

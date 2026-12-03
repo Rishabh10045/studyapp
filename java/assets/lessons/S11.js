@@ -111,7 +111,7 @@ System.out.println("keys: " + nativeCache.asMap().keySet());
 ctx.close();`,
       analogy: "A key is the label on a jar: label it 'sugar' and you'll find it again; label it 'sugar, 10:42:07' and you'll never reuse it; label it just 'white' and someone gets salt." },
     { title: "@CachePut, @CacheEvict and @Caching",
-      text: "Reads are easy; **writes** are where caches go wrong. When the data changes you must update or remove the cached copy. **`@CachePut`** always runs the method and stores its result (write-through for that key). **`@CacheEvict`** removes a key, or everything with `allEntries = true`; `beforeInvocation = true` evicts even if the method throws. **`@Caching`** groups several operations, e.g. put by id and evict the list cache. The widget's *Stale data* scenario shows the bug: the price changed to 150 in the database but the cache kept serving 120 until it was evicted.",
+      text: "Reads are easy; **writes** are where caches go wrong. When the data changes you must update or remove the cached copy. **`@CachePut`** always runs the method and stores its result under the configured key. **`@CacheEvict`** removes a key, or everything with `allEntries = true`; `beforeInvocation = true` evicts even if the method throws. **`@Caching`** groups several operations, e.g. put by id and evict the list cache. Coordinate cache updates with the database commit. A transaction-aware cache manager or an after-commit event can defer the cache change. A database commit and a cache change still have separate failure modes. The widget's *Stale data* scenario shows the bug: the price changed to 150 in the database but the cache kept serving 120 until it was evicted.",
       code: `record Product(long id, String name, int price) { }
 @Service class Catalog {
     final Map<Long, Product> db = new HashMap<>(Map.of(1L, new Product(1, "Dosa", 120)));
@@ -133,7 +133,7 @@ System.out.println("after evict: " + c.get(1));
 ctx.close();`,
       analogy: "When the menu price changes, someone must also fix the price board outside; otherwise customers keep reading yesterday's price." },
     { title: "Under the hood: proxies and self-invocation",
-      text: "`@Cacheable` is implemented with Spring AOP, just like `@Transactional` (S05). Callers get a **proxy** whose `CacheInterceptor` does the lookup. A call from **inside** the same object (`this.find(id)`) goes straight to the target and **skips the cache**; so do `private` methods and objects created with `new`. Fixes: move the cached method to another bean, or inject the bean's own proxy (`@Lazy @Autowired Self self`). A related surprise: the CGLIB proxy is a subclass with its **own, empty fields**, so read a bean's state through methods, never `bean.field`. The widget's *Self-invocation* scenario shows two calls of `findViaSelf` each taking 200 ms, and the following `find(1)` still missing because nothing had been cached.",
+      text: "`@Cacheable` is implemented with Spring AOP, just like `@Transactional` (S07). Callers get a **proxy** whose `CacheInterceptor` does the lookup. A call from **inside** the same object (`this.find(id)`) goes straight to the target and **skips the cache**; so do `private` methods and objects created with `new`. Fixes: move the cached method to another bean, or inject the bean's own proxy (`@Lazy @Autowired Self self`). A related surprise: the CGLIB proxy is a subclass with its **own, empty fields**, so read a bean's state through methods, never `bean.field`. The widget's *Self-invocation* scenario shows two calls of `findViaSelf` each taking 200 ms, and the following `find(1)` still missing because nothing had been cached.",
       m: M(["flowchart LR",
         "  C[\"Controller\"]:::s1 --> P[\"Catalog proxy<br/>CacheInterceptor\"]:::s2",
         "  P -->|miss| T[\"Catalog target\"]:::s4",
@@ -174,11 +174,11 @@ Thread.sleep(150);
 System.out.println("150 ms : " + ttl.getIfPresent("otp"));`,
       analogy: "A small fridge: it holds only so much (size bound), food goes off (TTL), and when it's full you throw out what nobody eats rather than what was bought first." },
     { title: "Local vs distributed caches (Redis)",
-      text: "A **local** cache (Caffeine) lives in each JVM: nanosecond reads, no network, but every instance has its **own copy**, so after an update instance A may serve new data while B serves stale data until TTL or invalidation. A **distributed** cache (**Redis**, Hazelcast, Memcached) is shared by all instances: one copy, survives restarts and deploys, but each read costs a network round trip and values must be **serialized** (prefer JSON over Java serialization). With `spring-boot-starter-data-redis` Boot creates a `RedisCacheManager`; set TTLs per cache. Many systems use **two levels**: a short-TTL Caffeine L1 in front of Redis L2.",
+      text: "A **local** cache (Caffeine) lives in each JVM: nanosecond reads, no network, but every instance has its **own copy**, so after an update instance A may serve new data while B serves stale data until TTL or invalidation. A **distributed** cache (**Redis**, Hazelcast, Memcached) is shared by all instances: a shared service holds entries across application restarts. Survival across cache-server restarts depends on its persistence and deployment. However, each read costs a network round trip and values must be **serialized** (prefer JSON over Java serialization). With `spring-boot-starter-data-redis` Boot creates a `RedisCacheManager`; set TTLs per cache. Many systems use **two levels**: a short-TTL Caffeine L1 in front of Redis L2.",
       table: [["", "Caffeine (local)", "Redis (distributed)"],
         ["Read latency", "~100 ns", "~0.3–1 ms (network)"],
         ["Consistency across pods", "each pod differs", "one shared copy"],
-        ["Survives restart", "no", "yes"],
+        ["Survives app restart", "No", "Yes, while cache service retains entries"],
         ["Capacity", "JVM heap", "Redis memory, shardable"],
         ["Needs serialization", "no", "yes (JSON)"],
         ["Good for", "hot reference data, per-pod memoization", "sessions, shared results, rate limits"]],
@@ -368,7 +368,7 @@ System.out.println("calls = " + w.calls());
 ctx.close();` },
       { level: "Medium", q: "Local cache or Redis? How do you decide?",
         a: ["Local: fastest, no network, but per-pod copies; good for small, rarely-changing reference data with short TTLs.",
-          "Redis: shared, consistent across pods, survives restarts; costs a network hop and serialization.",
+          "Redis: shared across pods; app restarts do not clear it. Cache-server recovery depends on persistence and deployment. Reads add a network hop and serialization.",
           "Two-level: Caffeine L1 (seconds) + Redis L2 (minutes), with pub/sub invalidation for L1.",
           "Decide by staleness tolerance, data size, read rate and number of instances."] },
       { level: "Medium", q: "How do you keep a cache consistent when data is updated?",
@@ -411,7 +411,7 @@ System.out.println("after-commit evict, next read: " + cache.computeIfAbsent("do
     ],
     recap: [
       "Caching trades freshness for speed; decide how stale each piece of data may be.",
-      "@Cacheable reads through; @CachePut and @CacheEvict keep writes consistent.",
+      "@Cacheable loads values on misses. Coordinate cache writes and evictions with database commit and failure recovery.",
       "Keys come from arguments; choose them deliberately with SpEL.",
       "It's proxy-based: self-invocation and private methods aren't cached.",
       "Bound local caches, protect hot keys with sync = true, and measure the hit ratio."

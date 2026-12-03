@@ -120,7 +120,11 @@
 
     var toc = [["slides", "Step-by-step slides"]];
     if (LES.widget) toc.push(["widget", LES.widget.heading]);
-    toc.push(["examples", LES.examplesHeading || "Real-world examples"], ["pitfalls", "Common interview pitfalls"], ["quiz", "Quiz"]);
+    $("examples").hidden = !LES.examples?.length;
+    $("pitfalls").hidden = !LES.pitfalls?.length;
+    if (!$("examples").hidden) toc.push(["examples", LES.examplesHeading || "Real-world examples"]);
+    if (!$("pitfalls").hidden) toc.push(["pitfalls", "Common interview pitfalls"]);
+    toc.push(["quiz", "Quiz"]);
     if (LES.cheatsheet) toc.push(["cheatsheet", "Cheat sheet"]);
     toc.push(["practice", "Practice questions"], ["recap", "Recap card"]);
     $("lesson-toc").innerHTML = toc.map(function (x) { return "<li><a href='#" + x[0] + "'>" + esc(x[1]) + "</a></li>"; }).join("");
@@ -130,7 +134,9 @@
     if (LES.widget) {
       w.hidden = false; $("widget-title").textContent = LES.widget.heading; $("widget-caption").innerHTML = md(LES.widget.caption || "");
       $("widget-caption").hidden = !LES.widget.caption;
-      var body = $("widget-body"); body.innerHTML = "";
+      // Widget event handlers are tied to one lesson and must leave with its DOM.
+      var previous = $("widget-body"), body = previous.cloneNode(false);
+      previous.replaceWith(body);
       S.widgets[CUR.code] = S.widgets[CUR.code] || {};
       try { LES.widget.render(body, { state: S.widgets[CUR.code], save: save, esc: esc, md: md, H: H }); } catch (err) { console.error(err); body.textContent = "Interactive model failed to load."; }
     } else { w.hidden = true; }
@@ -179,11 +185,11 @@
     var src = diagramSource(s);
     var done = function () { document.body.setAttribute("data-slide-rendered", code + ":" + i); };
     if (s.svg) { el.hidden = false; el.innerHTML = typeof s.svg === "function" ? s.svg() : s.svg; done(); }
-    else if (src) { el.hidden = false; H.renderDiagram(el, src).then(done); }
+    else if (src) { el.hidden = false; H.renderDiagram(el, src, s.title).then(done); }
     else { el.hidden = true; el.innerHTML = ""; done(); }
   }
   function tableHtml(t) {
-    return "<table><thead><tr>" + t[0].map(function (c) { return "<th>" + md(c) + "</th>"; }).join("") + "</tr></thead><tbody>" + t.slice(1).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + md(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>";
+    return "<table><thead><tr>" + t[0].map(function (c) { return c ? "<th scope='col'>" + md(c) + "</th>" : "<th scope='col'>Item</th>"; }).join("") + "</tr></thead><tbody>" + t.slice(1).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + md(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>";
   }
   function go(k) { S.steps[CUR.code] = Math.max(0, Math.min(LES.slides.length - 1, k)); save(); renderSlide(); }
   $("prev").addEventListener("click", function () { go(step() - 1); });
@@ -191,7 +197,7 @@
   $("dots").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) go(Number(b.getAttribute("data-i"))); });
   document.addEventListener("keydown", function (e) {
     var tag = (e.target.tagName || "").toLowerCase();
-    if (tag === "input" || tag === "select" || tag === "textarea" || $("lesson").hidden || !LES) return;
+    if (tag === "input" || tag === "select" || tag === "textarea" || e.target.closest?.(".diagram, .tablewrap, pre.code") || $("lesson").hidden || !LES) return;
     if (e.key === "ArrowRight") go(step() + 1);
     if (e.key === "ArrowLeft") go(step() - 1);
   });

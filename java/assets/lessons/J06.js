@@ -192,7 +192,7 @@ List<?> any = legs;                   // fine
 System.out.println(any.get(0) instanceof String);`,
       points: ["`Class<?>` is the idiomatic way to say \"some class\" (`obj.getClass()` returns `Class<? extends X>`)", "Prefer `List<?>` over raw `List` when the element type doesn't matter: same flexibility, still type-checked"] },
     { title: "Type erasure: what the JVM actually sees",
-      text: "Generics are implemented by **erasure**: after type-checking, `javac` replaces type parameters with their **bound** (`Object` if unbounded), inserts casts where values come out, and generates **bridge methods** to keep overriding working. The bytecode for `List<String>` and `List<Integer>` is the same `List`. This kept Java 5 compatible with older code, at the cost of some limitations.",
+      text: "Generics are implemented by **erasure**: after type-checking, `javac` replaces type parameters with their **bound** (`Object` if unbounded), inserts casts where values come out, and generates **bridge methods** to keep overriding working. The bytecode for `List<String>` and `List<Integer>` is the same `List`. This kept Java 5 compatible with older code. Generic declarations can still have signature metadata that reflection reads, but an ordinary list object does not retain whether it was created as a List<String> or List<Integer>.",
       m: M(["flowchart LR",
         "  S[\"Source<br/>List#lt;String#gt; l; String s = l.get(0);<br/>class Box#lt;T extends Number#gt; { T v; }\"]:::s1 --> J[\"javac: type-check, then erase\"]",
         "  J --> B[\"Bytecode<br/>List l; String s = (String) l.get(0);<br/>class Box { Number v; }\"]:::s0",

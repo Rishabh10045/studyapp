@@ -19,6 +19,7 @@
     .skill-row .lv { display: inline-flex; gap: 4px; }
     .skill-row .lv button { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text-2); cursor: pointer; }
     .skill-row .lv button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #practice-list { overflow-wrap: anywhere; }
     .week td:first-child { white-space: nowrap; }
     @media (max-width: 760px) { .skill-row { grid-template-columns: 1fr; } }
   </style>
@@ -48,7 +49,7 @@
       <div class="diagram" id="dg-role"></div>
       <div id="role-points"></div>
       <h3>What postings ask for</h3>
-      <div class="tablewrap" id="role-table"></div>
+      <div class="tablewrap" id="role-table" role="region" aria-label="Role summary table" tabindex="0"></div>
     </section>
 
     <section class="sec" id="skills">
@@ -63,7 +64,7 @@
       <h2>Week-by-week plan</h2>
       <p class="caption">16 weeks at roughly 8–10 hours a week, in four phases. Tick weeks as you finish them. Lesson links open the HLD, LLD, Java or Spring lesson (HLD/LLD links work in the combined study site); locked Java/Spring lessons are still on the roadmap.</p>
       <div class="metrics" id="plan-metrics"></div>
-      <div class="tablewrap" id="plan-table"></div>
+      <div class="tablewrap" id="plan-table" role="region" aria-label="Study plan table" tabindex="0"></div>
     </section>
 
     <section class="sec" id="projects">
@@ -75,7 +76,7 @@
     <section class="sec" id="loop">
       <h2>Interview loop prep</h2>
       <p class="caption">Loops differ by company. The rounds below are the ones public postings and candidate reports mention most; third-party reports are labelled as such.</p>
-      <div class="tablewrap" id="loop-table"></div>
+      <div class="tablewrap" id="loop-table" role="region" aria-label="Interview loop table" tabindex="0"></div>
       <h3>A framework for the decomposition / customer case</h3>
       <div class="diagram" id="dg-decomp"></div>
       <ol class="steps" id="decomp-steps"></ol>
@@ -97,7 +98,7 @@
       <h2>Keep going</h2>
       <div class="links"><a href="roadmap.html">Java Study Roadmap<span class="s">Java and Spring Boot tracks</span></a><a href="interview.html">Java interview questions<span class="s">Model answers with filters and bookmarks</span></a><a href="../roadmap.html">HLD roadmap<span class="s">System design (combined study site)</span></a><a href="../lld/roadmap.html">LLD roadmap<span class="s">OOP, patterns, machine coding (combined study site)</span></a></div>
     </section>
+    <a class="btn backtop" href="#">↑ Top</a>
   </main>
-  <a class="btn backtop" href="#">↑ Top</a>
 </body>
 </html>

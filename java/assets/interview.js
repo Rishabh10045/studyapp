@@ -76,18 +76,20 @@
     return h;
   }
   function item(q) {
-    return "<details class='topic" + (st.done[q.id] ? " done" : "") + "' data-id='" + q.id + "'" + (openIds[q.id] ? " open" : "") + "><summary>" +
-      "<span class='iq-id'>" + q.id.toUpperCase() + "</span><span class='iq-q'>" + md(q.q) + "</span>" + lvPill(q.lv) + (q.faq ? "<span class='pill accent'>Frequently asked</span>" : "") +
-      "<span class='iq-actions'><button type='button' data-bm='" + q.id + "' class='" + (st.bm[q.id] ? "on" : "") + "' aria-label='Bookmark' title='Bookmark'>" + (st.bm[q.id] ? "★" : "☆") + "</button>" +
-      "<button type='button' data-done='" + q.id + "' class='" + (st.done[q.id] ? "on" : "") + "' title='Mark done'>✓ " + (st.done[q.id] ? "Done" : "Mark done") + "</button></span>" +
-      "</summary><div class='body iq-body'>" + (openIds[q.id] ? body(q) : "") + "</div></details>";
+    var questionId = q.id.toUpperCase();
+    var bookmarked = Boolean(st.bm[q.id]), done = Boolean(st.done[q.id]);
+    return "<div class='iq-item'><details class='topic" + (done ? " done" : "") + "' data-id='" + q.id + "'" + (openIds[q.id] ? " open" : "") + "><summary>" +
+      "<span class='iq-id'>" + questionId + "</span><span class='iq-q'>" + md(q.q) + "</span>" + lvPill(q.lv) + (q.faq ? "<span class='pill accent'>Frequently asked</span>" : "") +
+      "</summary><div class='body iq-body'>" + (openIds[q.id] ? body(q) : "") + "</div></details>" +
+      "<div class='iq-actions'><button type='button' data-bm='" + q.id + "' aria-pressed='" + bookmarked + "' aria-label='Bookmark " + questionId + "' title='Bookmark'>" + (bookmarked ? "★" : "☆") + "</button>" +
+      "<button type='button' data-done='" + q.id + "' aria-pressed='" + done + "' aria-label='Mark " + questionId + " done'>✓ " + (done ? "Done" : "Mark done") + "</button></div></div>";
   }
   var BY = {}; QS.forEach(function (q) { BY[q.id] = q; });
   function fill(det) {
     var q = BY[det.getAttribute("data-id")], b = det.querySelector(".iq-body");
     if (!b.innerHTML) b.innerHTML = body(q);
     var d = b.querySelector(".iq-mmd");
-    if (d && !d.getAttribute("data-done")) { d.setAttribute("data-done", "1"); H.renderDiagram(d, Array.isArray(q.m) ? H.cd(q.m) : q.m); }
+    if (d && !d.getAttribute("data-done")) { d.setAttribute("data-done", "1"); H.renderDiagram(d, Array.isArray(q.m) ? H.cd(q.m) : q.m, q.id.toUpperCase() + " class"); }
   }
 
   function drawList() {
@@ -129,10 +131,15 @@
   });
   $("iq-list").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-bm],button[data-done]"); if (!b) return;
-    e.preventDefault(); e.stopPropagation();
-    var id = b.getAttribute("data-bm") || b.getAttribute("data-done"), map = b.hasAttribute("data-bm") ? st.bm : st.done;
+    var bookmark = b.hasAttribute("data-bm");
+    var action = bookmark ? "data-bm" : "data-done";
+    var id = b.getAttribute(action), map = bookmark ? st.bm : st.done;
     if (map[id]) delete map[id]; else map[id] = true;
     drawMetrics(); drawList(); persist();
+    var next = $("iq-list").querySelector("button[" + action + "='" + id + "']") ||
+      $("iq-list").querySelector("button[" + action + "]") ||
+      $(bookmark ? "iq-bm" : "iq-hide");
+    next.focus({ preventScroll: next.getAttribute(action) === id });
   });
   $("iq-list").addEventListener("toggle", function (e) {
     var d = e.target; if (!d.matches || !d.matches("details.topic")) return;

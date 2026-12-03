@@ -155,7 +155,7 @@ try (var ctx = SpringApplication.run(App.class, "--payments.api-url=", "--paymen
     System.out.println("startup refused; errors mention apiUrl: " + msg.contains("apiUrl") + ", timeoutSeconds: " + msg.contains("timeoutSeconds"));
 }` },
     { title: "Secrets don't belong in Git",
-      text: "Passwords, API keys and tokens must never be committed, even in a private repo; history keeps them forever. Options, roughly in order of maturity: **environment variables** injected by the platform; files mounted by **Kubernetes Secrets** (read with `configtree:`); a **secrets manager** (HashiCorp Vault, AWS Secrets Manager, GCP Secret Manager, Azure Key Vault) loaded via `spring.config.import` (Spring Cloud integrations); and encrypted values with a config server. Also: don't log them (`/actuator/env` masks keys like `password`, `secret`, `key` by default; keep it that way), rotate them, and give each environment its own.",
+      text: "Passwords, API keys and tokens must never be committed, even in a private repo; history keeps them forever. Options, roughly in order of maturity: **environment variables** injected by the platform; files mounted by **Kubernetes Secrets** (read with `configtree:`); a **secrets manager** (HashiCorp Vault, AWS Secrets Manager, GCP Secret Manager, Azure Key Vault) loaded via `spring.config.import` (Spring Cloud integrations); and encrypted values with a config server. Also: don't log them (`/actuator/env` hides values by default in Boot 3. Keep value visibility restricted and expose the endpoint only to authorized operators.), rotate them, and give each environment its own.",
       table: [["Approach", "Pros", "Cons"],
         ["Env vars", "Simple, universal", "Visible to processes on the host; no rotation"],
         ["K8s Secrets as files (configtree)", "Native in Kubernetes; rotation by remount", "Base64, not encryption, unless etcd encryption is on"],
@@ -179,7 +179,7 @@ try (var ctx = SpringApplication.run(App.class, "--spring.config.import=configtr
     System.out.println("from mounted files: discount " + env.getProperty("shop.discount") + ", region " + env.getProperty("shop.region"));
 }` },
     { title: "Debugging configuration: who set this value?",
-      text: "When a value isn't what you expect, find **which source won**. The `Environment`'s property sources are ordered by precedence, so the first one containing the key is the winner; the widget does exactly this from recorded runs. In a running app, **`/actuator/env/{key}`** shows every source that defines the key and the effective value, and **`/actuator/configprops`** shows bound `@ConfigurationProperties` (both mask secrets). Common culprits: an environment variable left in the deployment, a profile you didn't know was active, an external `config/application.yml` next to the jar, or YAML type surprises.",
+      text: "When a value isn't what you expect, find **which source won**. The `Environment`'s property sources are ordered by precedence, so the first one containing the key is the winner; the widget does exactly this from recorded runs. In a running app, **`/actuator/env/{key}`** shows every source that defines the key and the effective value, and **`/actuator/configprops`** shows bound `@ConfigurationProperties` (values are hidden by default, and endpoint exposure is configured separately). Common culprits: an environment variable left in the deployment, a profile you didn't know was active, an external `config/application.yml` next to the jar, or YAML type surprises.",
       code: `@SpringBootApplication class App { }
 SpringApplication app = new SpringApplication(App.class);
 app.setDefaultProperties(Map.of("shop.discount", "5"));
@@ -226,7 +226,7 @@ try (var ctx = app.run("--shop.discount=25")) {
       { q: "How do you make a bean exist only outside production?", options: ["@Profile(\"dev\") only", "@Profile(\"!prod\")", "@ConditionalOnMissingBean", "@Lazy"], answer: 1, why: "Profile expressions support !, & and |." },
       { q: "How does Boot read Kubernetes ConfigMaps mounted as files?", options: ["It can't", "spring.config.import=configtree:/path/", "@PropertySource(\"file:/path\")", "Only via Spring Cloud Config"], answer: 1, why: "Each file name becomes a key and the content its value." },
       { q: "What happens with @Validated @ConfigurationProperties when a @NotBlank value is empty?", options: ["Logs a warning", "Startup fails with a binding validation error naming the property", "Uses null", "Uses the default"], answer: 1, why: "Fail fast at startup instead of at the first request." },
-      { q: "How do you find which source supplied a property in a running app?", options: ["Restart with debug", "GET /actuator/env/{key}", "Read the jar", "jstack"], answer: 1, why: "It lists each defining source and the effective value (secrets masked)." }
+      { q: "How do you find which source supplied a property in a running app?", options: ["Restart with debug", "GET /actuator/env/{key}", "Read the jar", "jstack"], answer: 1, why: "It lists each defining source and the effective value (values are hidden by default)." }
     ],
     cheatsheet: {
       table: [
@@ -285,7 +285,7 @@ for (String[] a : new String[][] { { "--pay.url=https://pay.example", "--pay.tim
       { level: "Medium", q: "How should secrets be managed in a Spring Boot application?",
         a: ["Never commit them; scan repos for leaks.",
           "Provide via env vars or mounted files (Kubernetes Secrets with configtree:), or fetch from Vault / a cloud secret manager via spring.config.import.",
-          "Restrict and mask: Actuator masks sensitive keys; never log values.",
+          "Restrict endpoint access and keep Actuator value visibility off by default.",
           "Separate per environment, rotate regularly, prefer short-lived dynamic credentials where available."] },
       { level: "Medium", q: "Show that @Profile selects between two implementations.",
         a: ["Two beans implement an interface, one @Profile(\"!prod\"), one @Profile(\"prod\").",

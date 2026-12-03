@@ -2,53 +2,72 @@
   "use strict";
   window.JAVA.registerLesson({
   "code": "S18",
-  "summary": "Extract product name, price and evidence into a Java record.",
+  "summary": "The model proposes a typed price. Opening the price field should only be possible when the source line supports that exact amount.",
   "slides": [
     {
-      "title": "Structured model output",
-      "text": "Extract product name, price and evidence into a Java record.",
-      "m": "flowchart LR\n  A[\"Input or request\"] --> B[\"Validate and apply design\"] --> C[\"Result or state\"]"
+      "title": "Structured output and evidence validation",
+      "text": "The model proposes a typed price. Opening the price field should only be possible when the source line supports that exact amount.",
+      "m": "flowchart LR\n  M[Model JSON] --> P[Map to Price record]\n  P --> V{Exact source line and amount?}\n  V -->|Yes| A[Return price]\n  V -->|No or ambiguous| R[Review required]"
     },
     {
-      "title": "Walk through the design",
-      "text": "Map the model response to a typed DTO, then enforce domain constraints and verify the evidence against the input before saving.",
-      "code": "Extraction result = chatClient.prompt().user(source).call().entity(Extraction.class);"
+      "title": "Trace the workflow",
+      "text": "Use the lab's Price record with integer cents and a literal evidence line. Conversion to the Java type catches structural problems. Verify the amount against a recognized source line, and route ambiguous inputs to review. A schema gives field types and constraints; proof comes from the source."
     },
     {
-      "title": "Trade-off",
-      "text": "Successful JSON parsing does not establish that the values are true. Provider-specific schema enforcement and application validation solve different problems."
+      "title": "Worked implementation",
+      "text": "Input contains one recognized line with 1299 cents and the model returns the same claim.",
+      "code": "record Price(int priceCents, String evidence) {}\n// Example fixture output:\n// {\"priceCents\":1299,\"evidence\":\"Price: 1299 cents\"}\n// In the lab, PriceExtractor.verify checks the exact input line and parsed amount.",
+      "lang": "java"
     },
     {
-      "title": "Hands-on exercise",
-      "text": "Test malformed output, impossible prices and fabricated evidence."
+      "title": "Change the constraints",
+      "text": "Rejecting ambiguous evidence can reduce recall. Measure how often review is needed alongside how often unsupported prices are accepted."
+    },
+    {
+      "title": "Verify the behavior",
+      "text": "Run PriceLabTest. It sends a matching source and a mismatched source, then checks ambiguous prices. Add an empty-input case. Add a fake model that returns malformed JSON and define an HTTP response for the resulting converter failure."
     }
   ],
-  "practice": [
-    {
-      "level": "Practice",
-      "q": "Extract product name, price and evidence into a Java record.",
-      "a": [
-        "Map the model response to a typed DTO, then enforce domain constraints and verify the evidence against the input before saving.",
-        "Successful JSON parsing does not establish that the values are true. Provider-specific schema enforcement and application validation solve different problems."
-      ]
-    }
+  "examples": [
+    [
+      "Valid",
+      "Input contains one recognized line with 1299 cents and the model returns the same claim."
+    ],
+    [
+      "Valid JSON, unsupported",
+      "The model returns 1299 cents for an input containing only 2999 cents. The lab returns 422."
+    ]
+  ],
+  "pitfalls": [
+    "Treating a parsed record as a verified fact.",
+    "Parsing currency with floating point or conflating provider failures with missing input evidence."
   ],
   "quiz": [
     [
-      "Which design matches this lesson’s scenario?",
+      "The model's JSON is valid but the amount is missing from the source. What should happen?",
       [
-        "Map the model response to a typed DTO, then enforce domain constraints and verify the evidence against the input before saving.",
-        "Use shared mutable state without checking failure cases.",
-        "Treat all retries as new independent work."
+        "Save the amount as verified",
+        "Retry until the same structure appears",
+        "Send the item to review or abstain"
       ],
-      0,
-      "Successful JSON parsing does not establish that the values are true. Provider-specific schema enforcement and application validation solve different problems."
+      2,
+      "Type conversion establishes shape. Evidence validation establishes support for the value."
     ]
   ],
+  "practice": [
+    {
+      "level": "Medium",
+      "q": "Run PriceLabTest. It sends a matching source and a mismatched source, then checks ambiguous prices. Add an empty-input case. Add a fake model that returns malformed JSON and define an HTTP response for the resulting converter failure.",
+      "a": [
+        "Input contains one recognized line with 1299 cents and the model returns the same claim.",
+        "The model returns 1299 cents for an input containing only 2999 cents. The lab returns 422.",
+        "Rejecting ambiguous evidence can reduce recall. Measure how often review is needed alongside how often unsupported prices are accepted."
+      ]
+    }
+  ],
   "recap": [
-    "Map the model response to a typed DTO, then enforce domain constraints and verify the evidence against the input before saving.",
-    "Successful JSON parsing does not establish that the values are true. Provider-specific schema enforcement and application validation solve different problems.",
-    "Test malformed output, impossible prices and fabricated evidence."
+    "Type conversion establishes shape. Evidence validation establishes support for the value.",
+    "Rejecting ambiguous evidence can reduce recall. Measure how often review is needed alongside how often unsupported prices are accepted."
   ]
 });
 })();

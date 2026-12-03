@@ -9,7 +9,8 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(['startedAt', 'checks'])
           && request.resource.data.startedAt is timestamp
           && request.resource.data.checks is map
-          && request.resource.data.checks.size() <= 500;
+          && request.resource.data.checks.size() <= 500
+          && request.resource.data.checks.values().hasOnly([true]);
       }
       allow get: if owner();
       allow create: if owner() && validPlan()

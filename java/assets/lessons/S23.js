@@ -2,53 +2,72 @@
   "use strict";
   window.JAVA.registerLesson({
   "code": "S23",
-  "summary": "Connect an app to a trusted tool service.",
+  "summary": "Two teaching apps need the same read-only policy tool. Expose it through a local MCP server so each can discover and invoke it.",
   "slides": [
     {
-      "title": "Model Context Protocol",
-      "text": "Connect an app to a trusted tool service.",
-      "m": "flowchart LR\n  A[\"Input or request\"] --> B[\"Validate and apply design\"] --> C[\"Result or state\"]"
+      "title": "MCP client, server and tool boundaries",
+      "text": "Two teaching apps need the same read-only policy tool. Expose it through a local MCP server so each can discover and invoke it.",
+      "m": "sequenceDiagram\n  participant H as Host application\n  participant C as MCP client\n  participant S as Local MCP server\n  H->>C: Open session\n  C->>S: Initialize\n  C->>S: List tools\n  S-->>C: list_policy schema\n  C->>S: Call list_policy with section\n  S-->>C: Selected policy text"
     },
     {
-      "title": "Walk through the design",
-      "text": "Inventory the service capabilities, scope credentials, set deadlines and verify the tool input and output at the boundary. Start with one allowlisted read-only tool.",
-      "code": "record ToolResult(String source, String content) {}"
+      "title": "Trace the workflow",
+      "text": "The host makes policy decisions, the client manages a session, and the server exposes capabilities. Tools invoke operations; resources expose addressable data; prompts offer templates. Start with a local standard I/O transport for one read-only learning tool. Streamable HTTP is an option when the server is remote."
     },
     {
-      "title": "Trade-off",
-      "text": "Tool metadata and results may contain untrusted instructions. The app still owns authorization and approval for sensitive actions."
+      "title": "Worked implementation",
+      "text": "Client launches a local subprocess and exchanges messages over standard input/output.",
+      "code": "// Conceptual client calls after initializing a local MCP client.\nvar tools = client.listTools();\nvar result = client.callTool(new McpSchema.CallToolRequest(\n        \"list_policy\", Map.of(\"section\", \"returns\")));",
+      "lang": "java"
     },
     {
-      "title": "Hands-on exercise",
-      "text": "Exercise an allowed tool, an unavailable tool and timeout handling against a local service."
+      "title": "Change the constraints",
+      "text": "A protocol makes discovery and transport reusable. The app still owns input validation, trust, authorization and deadlines. Treat tool descriptions and returned data as untrusted."
+    },
+    {
+      "title": "Verify the behavior",
+      "text": "Create a local server that serves a synthetic returns policy. Verify initialize, list tools, and a valid call. Try an unknown tool and a delayed response. Set a client deadline and keep an allowlist for the tool names exposed to a model."
     }
   ],
-  "practice": [
-    {
-      "level": "Practice",
-      "q": "Connect an app to a trusted tool service.",
-      "a": [
-        "Inventory the service capabilities, scope credentials, set deadlines and verify the tool input and output at the boundary. Start with one allowlisted read-only tool.",
-        "Tool metadata and results may contain untrusted instructions. The app still owns authorization and approval for sensitive actions."
-      ]
-    }
+  "examples": [
+    [
+      "Local transport",
+      "Client launches a local subprocess and exchanges messages over standard input/output."
+    ],
+    [
+      "Remote transport",
+      "Check identity and permissions at each server boundary before executing operations."
+    ]
+  ],
+  "pitfalls": [
+    "Giving untrusted tools unrestricted credentials.",
+    "Treating discovery as approval to execute every listed capability."
   ],
   "quiz": [
     [
-      "Which design matches this lesson’s scenario?",
+      "What does listing an MCP tool establish?",
       [
-        "Inventory the service capabilities, scope credentials, set deadlines and verify the tool input and output at the boundary. Start with one allowlisted read-only tool.",
-        "Use shared mutable state without checking failure cases.",
-        "Treat all retries as new independent work."
+        "It is permitted to perform writes",
+        "Its name and declared input contract",
+        "Its output is always correct"
       ],
-      0,
-      "Tool metadata and results may contain untrusted instructions. The app still owns authorization and approval for sensitive actions."
+      1,
+      "Discovery says what the server advertises. Application policy determines execution."
     ]
   ],
+  "practice": [
+    {
+      "level": "Medium",
+      "q": "Create a local server that serves a synthetic returns policy. Verify initialize, list tools, and a valid call. Try an unknown tool and a delayed response. Set a client deadline and keep an allowlist for the tool names exposed to a model.",
+      "a": [
+        "Client launches a local subprocess and exchanges messages over standard input/output.",
+        "Check identity and permissions at each server boundary before executing operations.",
+        "A protocol makes discovery and transport reusable. The app still owns input validation, trust, authorization and deadlines. Treat tool descriptions and returned data as untrusted."
+      ]
+    }
+  ],
   "recap": [
-    "Inventory the service capabilities, scope credentials, set deadlines and verify the tool input and output at the boundary. Start with one allowlisted read-only tool.",
-    "Tool metadata and results may contain untrusted instructions. The app still owns authorization and approval for sensitive actions.",
-    "Exercise an allowed tool, an unavailable tool and timeout handling against a local service."
+    "Discovery says what the server advertises. Application policy determines execution.",
+    "A protocol makes discovery and transport reusable. The app still owns input validation, trust, authorization and deadlines. Treat tool descriptions and returned data as untrusted."
   ]
 });
 })();

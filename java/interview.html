@@ -14,10 +14,18 @@
   <script src="assets/interview-data.js" defer></script>
   <script src="assets/interview.js" defer></script>
   <style>
-    .iq-actions { margin-left: auto; display: inline-flex; gap: 6px; }
-    .iq-actions button { font: inherit; font-size: 13px; padding: 3px 9px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text-2); cursor: pointer; font-weight: 400; }
-    .iq-actions button.on { background: var(--accent-subtle); color: var(--accent); border-color: var(--accent); }
-    .iq-q { flex: 1 1 420px; }
+    .iq-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border: 1px solid var(--border); border-radius: var(--radius); }
+    .iq-item + .iq-item { margin-top: 8px; }
+    .iq-item .topic { scroll-margin-top: 72px; border: 0; min-width: 0; overflow-wrap: anywhere; }
+    .iq-actions { display: flex; gap: 6px; padding: 10px 12px; justify-content: flex-end; }
+    @media (max-width: 640px) {
+      .iq-item { grid-template-columns: minmax(0, 1fr); }
+      .iq-item .topic { scroll-margin-top: 12px; }
+      .iq-actions { padding-top: 0; }
+    }
+    .iq-actions button { font: inherit; font-size: 13px; min-height: 34px; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text-2); cursor: pointer; font-weight: 400; }
+    .iq-actions button[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent); border-color: var(--accent); }
+    .iq-q { flex: 1 1 420px; min-width: 0; }
     .iq-id { font-family: var(--mono); color: var(--text-3); font-weight: 400; font-size: 13px; }
     details.topic.done summary .iq-q { color: var(--text-3); text-decoration: line-through; }
     .iq-group { margin-top: 26px; }
@@ -45,7 +53,7 @@
 
     <section class="sec" id="how">
       <h2>How to use this page</h2>
-      <div class="callout"><span class="lead">Practise out loud</span>Read the question, answer it aloud (or write the code) <em>before</em> opening the model answer. Mark it ✓ done when you can answer it cold, and ☆ bookmark the ones to revise. <strong>Frequently asked</strong> marks questions that come up across many LLD interviews; it is not a claim about any particular company.</div>
+      <div class="callout"><span class="lead">Practise out loud</span>Read the question, answer it aloud (or write the code) <em>before</em> opening the model answer. Mark it ✓ done when you can answer it cold, and ☆ bookmark the ones to revise. <strong>Frequently asked</strong> marks questions that come up across many Java interviews; it is not a claim about any particular company.</div>
     </section>
 
     <section class="sec" id="stats">

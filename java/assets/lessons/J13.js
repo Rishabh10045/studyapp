@@ -104,7 +104,7 @@ String oneLine = """
 System.out.println(oneLine + " | lines in sql: " + sql.lines().count());`,
       points: ["A text block is just a `String`: same type, same interning of the constant", "Place the closing `\"\"\"` on its own line to keep a trailing newline"] },
     { title: "Records: transparent data carriers",
-      text: "`record Fare(String route, int amount) {}` (Java 16) declares an immutable data class: private final fields, a canonical constructor, accessors named after the components (`route()`, not `getRoute()`), and `equals`/`hashCode`/`toString` based on all components. Records are final, can't extend classes (they extend `java.lang.Record`), but can implement interfaces, have static fields and methods, extra constructors and instance methods, and nest locally.",
+      text: "`record Fare(String route, int amount) {}` (Java 16) declares a data carrier with private final fields, a canonical constructor, accessors named after the components (`route()`, not `getRoute()`), and `equals`/`hashCode`/`toString` based on all components. Records are final, can't extend classes (they extend `java.lang.Record`), but can implement interfaces, have static fields and methods, extra constructors and instance methods, and nest locally.",
       code: `record Fare(String route, int amount) implements Comparable<Fare> {
     static final int MAX = 500_000;                        // static fields allowed
     Fare {                                                 // compact constructor: validate / normalise
@@ -284,7 +284,7 @@ System.out.println(report);` },
       { q: "Which is valid?", options: ["var x;", "var x = null;", "var list = new ArrayList<String>();", "private var count = 0; (a field)"], answer: 2, why: "var needs an initializer with a type, and only for locals." },
       { q: "What does `var list = new ArrayList<>();` infer?", options: ["ArrayList<String>", "ArrayList<Object>", "List<?>", "Compile error"], answer: 1, why: "Nothing to infer the element type from." },
       { q: "In a switch expression, a block branch returns its value with…", options: ["return", "break value", "yield", "->"], answer: 2, why: "return would exit the method." },
-      { q: "What does a record NOT generate?", options: ["Accessors", "equals/hashCode", "Setters", "toString"], answer: 2, why: "Records are immutable." },
+      { q: "What does a record NOT generate?", options: ["Accessors", "equals/hashCode", "Setters", "toString"], answer: 2, why: "Record component fields are final, and records do not generate setters. Referenced objects can still be mutable." },
       { q: "A compact constructor…", options: ["Has no parameter list and assigns fields automatically after it runs", "Replaces accessors", "Must call super()", "Is only for static fields"], answer: 0, why: "Validate or normalise the parameters; fields are assigned at the end." },
       { q: "A permitted subclass of a sealed class must be…", options: ["abstract", "final, sealed or non-sealed", "a record", "in a different package"], answer: 1, why: "One of the three modifiers (records are implicitly final)." },
       { q: "What does this print?", code: `Object o = "DEL";
@@ -305,13 +305,13 @@ else System.out.println("no");`, options: ["DEL", "del", "no", "Compile error"],
         ["Collections", "`List.of`, `Map.of`, `copyOf`, `Stream.toList()`", "9 / 10 / 16"],
         ["Strings", "`isBlank`, `strip`, `lines`, `repeat`, `formatted`", "11 / 15"]],
       cards: [
-        { title: "Records", items: ["Immutable, final", "Compact constructor validates", "Copy mutable components", "DTOs/values, not entities"] },
+        { title: "Records", items: ["Final component fields", "Compact constructor validates", "Copy mutable components", "DTOs/values, not entities"] },
         { title: "Sealed + patterns", items: ["Closed set of subtypes", "final / sealed / non-sealed", "instanceof binds a variable", "Exhaustive switch in 21"] },
         { title: "Say in interviews", items: ["var is static typing", "Arrow switch: no fall-through", "Helpful NPEs (14)", "LTS: 11, 17, 21, 25"] }]
     },
     practice: [
       { level: "Easy", q: "What are records? How do they differ from a regular class and from Lombok's @Value?",
-        a: ["A record is a language-level, immutable data carrier: `record Fare(String route, int amount) {}` generates private final fields, a canonical constructor, accessors, `equals`, `hashCode` and `toString`.",
+        a: ["A record is a language-level data carrier with final component fields: `record Fare(String route, int amount) {}` generates private final fields, a canonical constructor, accessors, `equals`, `hashCode` and `toString`.",
           "Unlike a regular class it can't extend another class, its fields are fixed by the header, and it has no setters; it can implement interfaces and add methods, static members and constructors.",
           "Lombok `@Value` generates similar code via annotation processing (with `getX()` names); records need no library, are understood by the compiler (patterns, deconstruction in Java 21) and by frameworks via reflection APIs (`getRecordComponents`)."] },
       { level: "Easy", q: "Convert this switch statement to a switch expression.",
@@ -446,7 +446,7 @@ for (String route : List.of("DEL-BLR", "XYZ-ABC", "BOM-GOI")) System.out.println
     recap: [
       "Java 17 is the modern baseline (Spring Boot 3); LTS releases are 11, 17, 21, 25.",
       "`var` infers local types (still static typing); switch expressions remove fall-through and yield values; text blocks handle multi-line strings.",
-      "Records are immutable data carriers with generated members; validate in compact constructors and copy mutable components.",
+      "Records give final component fields and generated members. Referenced objects can remain mutable. Validate in compact constructors and copy mutable components when the API promises immutable values.",
       "Sealed types close a hierarchy; `instanceof` patterns test-and-bind with flow scoping.",
       "Helpful NPEs and many small APIs (`List.of`, `strip`, `lines`, `formatted`, `Files.readString`) make everyday code shorter and safer."
     ]

@@ -188,9 +188,11 @@ class HourlyPricing implements PricingStrategy {
     private final Map<VehicleType, Long> perHour;
     HourlyPricing(Map<VehicleType, Long> perHour) { this.perHour = perHour; }
     public long fee(Ticket t, Instant exit) {
-        long minutes = Duration.between(t.entry(), exit).toMinutes();
-        long hours = Math.max(1, (minutes + 59) / 60);                       // partial hours round up
-        return hours * perHour.get(t.vehicle().type());
+        Duration stay = Duration.between(t.entry(), exit);
+        if (stay.isNegative()) throw new IllegalArgumentException("exit before entry");
+        long hours = stay.toHours();
+        if (stay.compareTo(Duration.ofHours(hours)) > 0) hours++;
+        return Math.multiplyExact(Math.max(1, hours), perHour.get(t.vehicle().type()));
     }
 }
 class InMemoryTicketRepository implements TicketRepository {
@@ -229,6 +231,9 @@ ParkingService lot = new ParkingService(floors, new NearestSpotStrategy(),
 Ticket car = lot.park(new Vehicle("KA01AB1234", VehicleType.CAR));
 Ticket bike = lot.park(new Vehicle("KA02X9", VehicleType.BIKE));
 System.out.println(car.id() + " -> " + car.spot().id + ", " + bike.id() + " -> " + bike.spot().id);
+PricingStrategy hourly = new HourlyPricing(Map.of(VehicleType.CAR, 50L));
+if (hourly.fee(car, car.entry().plusSeconds(3600)) != 50) throw new AssertionError("exact hour");
+if (hourly.fee(car, car.entry().plusSeconds(3601)) != 100) throw new AssertionError("partial second hour");
 System.out.println("car fee = Rs " + lot.exit(car.id()));`,
       points: ["A fixed `Clock` makes the demo (and tests) deterministic", "Every collaborator is injected through the constructor: easy to swap in the review", "Note what's *not* here yet: domain exceptions, thread safety, a second pricing rule. Those come next, on top of running code"] },
     { title: "Step 6: add patterns where a requirement asks for variation",

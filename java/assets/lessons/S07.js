@@ -120,7 +120,7 @@ try (var ctx = SpringApplication.run(App.class)) {
     System.out.println("plain(): " + svc.plain());
 }` },
     { title: "Self-invocation and private-method traps",
-      text: "Because the transaction lives in the proxy, calling a `@Transactional` method **from another method of the same class** (`this.save()`) skips the proxy: **no transaction** and no rollback. `private` methods (and `final` ones with CGLIB) can't be intercepted at all; since Spring 6, protected and package-private methods work with class-based proxies. Fixes: move the method to **another bean**, put `@Transactional` on the public entry point, use `TransactionTemplate`, or (last resort) inject the proxy into itself with `@Lazy`. The widget's self-invocation trap shows the insert surviving an exception.",
+      text: "Because the transaction lives in the proxy, calling a `@Transactional` method **from another method of the same class** (`this.save()`) skips the proxy. The inner annotation does not start or change a transaction. If the caller already has a transaction, the work still runs inside it. `private` methods (and `final` ones with CGLIB) can't be intercepted at all; since Spring 6, protected and package-private methods work with class-based proxies. Fixes: move the method to **another bean**, put `@Transactional` on the public entry point, use `TransactionTemplate`, or (last resort) inject the proxy into itself with `@Lazy`. The widget's self-invocation trap shows the insert surviving an exception.",
       code: `@Service class ReportService {
     final Archiver archiver;
     ReportService(Archiver a) { archiver = a; }
@@ -193,7 +193,7 @@ try (var ctx = SpringApplication.run(App.class)) {
     catch (UnexpectedRollbackException e) { System.out.println("FAKE50 → " + e.getClass().getSimpleName() + ": " + e.getMessage()); }
 }` },
     { title: "NESTED vs REQUIRES_NEW",
-      text: "Both let an inner step fail without failing the caller, but they differ when the **outer** transaction fails. **REQUIRES_NEW** has already **committed** independently, so its work survives an outer rollback. **NESTED** is a **savepoint** within the outer transaction: inner failure rolls back to the savepoint, but an outer rollback undoes everything. NESTED needs savepoint support: `DataSourceTransactionManager`/JDBC yes, `JpaTransactionManager` with Hibernate no (it throws `NestedTransactionNotSupportedException`).",
+      text: "With a JDBC transaction manager and savepoint support, both let an inner step fail without failing the caller. They differ when the **outer** transaction fails. **REQUIRES_NEW** has already **committed** independently, so its work survives an outer rollback. **NESTED** is a **savepoint** within the outer transaction: inner failure rolls back to the savepoint, but an outer rollback undoes everything. NESTED needs savepoint support: `DataSourceTransactionManager`/JDBC yes, `JpaTransactionManager` with Hibernate no (it throws `NestedTransactionNotSupportedException`).",
       m: M(["flowchart TB",
         "  subgraph RN[\"REQUIRES_NEW\"]", "    A1[\"T1 outer\"]:::s2 --> A2[\"T2 inner commits by itself\"]:::s3", "  end",
         "  subgraph NE[\"NESTED\"]", "    B1[\"T1 outer\"]:::s2 --> B2[\"savepoint inside T1\"]:::s4", "  end",
@@ -272,7 +272,7 @@ try (var ctx = SpringApplication.run(App.class)) {
     System.out.println("committed invoices: " + jdbc.queryForList("select id from invoice order by id", String.class));
 }` },
     { title: "Read-only transactions and timeouts",
-      text: "`@Transactional(readOnly = true)` is a hint that the transaction won't write. With JPA, Spring sets Hibernate's flush mode to MANUAL and marks the session read-only, so **no dirty checking or snapshots** (less memory and CPU), and the JDBC connection is flagged read-only, which some drivers and routing data sources use to send queries to **replicas**. A common pattern is `@Transactional(readOnly = true)` on the service class and plain `@Transactional` on write methods. `timeout` (seconds) aborts long transactions instead of letting them hold locks forever.",
+      text: "`@Transactional(readOnly = true)` is a hint that the transaction won't write. With JPA, Spring sets Hibernate's flush mode to MANUAL and marks the session read-only, so **no dirty checking or snapshots** (less memory and CPU), and the JDBC connection is flagged read-only, which some drivers use as a hint. Routing reads to a replica requires a configured routing data source or equivalent. A common pattern is `@Transactional(readOnly = true)` on the service class and plain `@Transactional` on write methods. `timeout` (seconds) aborts long transactions instead of letting them hold locks forever.",
       code: `@Entity class Price {
     @Id String sku; int amount;
     protected Price() { }

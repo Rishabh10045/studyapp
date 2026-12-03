@@ -8,7 +8,7 @@
   var STAGES = [["f", "filter(fare < 5000)"], ["m", "map(add 5% tax)"], ["s", "sorted(by fare)"], ["l", "limit(2)"]];
   function streamWidget(el, ctx) {
     var s = ctx.state; if (!s.on) { s.on = { f: true, m: true, s: false, l: true }; s.step = 0; }
-    el.innerHTML = "<p>" + ctx.md("Source: `List.of(\"DEL 5300\", \"BOM 3200\", \"BLR 4850\", \"MAA 6100\", \"GOI 2900\", \"CCU 4400\").stream()`. Toggle stages, then step through. Streams are **lazy** and process **one element at a time through the whole pipeline**; `sorted` is a **barrier** that must see everything first; `limit` **short-circuits** so later elements are never read.") + "</p>" +
+    el.innerHTML = "<p>" + ctx.md("Source: `List.of(\"DEL 5300\", \"BOM 3200\", \"BLR 4850\", \"MAA 6100\", \"GOI 2900\", \"CCU 4400\").stream()`. Toggle stages, then step through. This model shows a sequential pipeline. Stateless stages can process each element in turn. A `sorted` stage on this source buffers data, and `limit` can short-circuit later processing.") + "</p>" +
       "<div class='btnrow' data-r='tg'>" + STAGES.map(function (x) { return "<label style='margin-right:12px'><input type='checkbox' data-k='" + x[0] + "'> <code>" + ctx.esc(x[1]) + "</code></label>"; }).join("") + "</div>" +
       "<div class='btnrow'><button type='button' class='btn primary' data-r='next'>next step</button><button type='button' class='btn' data-r='all'>run to end</button><button type='button' class='btn' data-r='reset'>reset</button></div>" +
       "<div class='diagram' data-r='dg'></div><div class='result' data-r='res'></div><pre class='code' data-r='log'></pre>";
@@ -307,7 +307,7 @@ System.out.println(log.size());`, options: ["0", "3", "6", "It throws"], answer:
         ["Join strings", "`collect(joining(\", \"))`"],
         ["Stats", "`mapToInt(v).summaryStatistics()`"]],
       cards: [
-        { title: "Laziness", items: ["Nothing runs before the terminal op", "One element at a time", "Short-circuit: limit, findFirst, anyMatch, takeWhile", "Barrier: sorted"] },
+        { title: "Laziness", items: ["Nothing runs before the terminal op", "Stateless sequential stages can process each element in turn", "Short-circuit: limit, findFirst, anyMatch, takeWhile", "Barrier: sorted"] },
         { title: "Rules", items: ["Single use", "Stateless, non-interfering lambdas", "Close I/O streams", "Associative reduce with a real identity"] },
         { title: "Say in interviews", items: ["Intermediate vs terminal", "map vs flatMap", "toList() vs collect(toList())", "Common pool caveats for parallel"] }]
     },
@@ -398,7 +398,7 @@ System.out.println(airportsByAirline);`,
           "One pass; records instead of `Map.entry` read better in production code."] }
     ],
     recap: [
-      "Streams are lazy, single-use pipelines: source → intermediate ops → terminal op; elements flow one at a time.",
+      "Streams are lazy, single-use pipelines. Sequential stateless stages can process elements in turn. Stateful stages can buffer, parallel pipelines split work, and the implementation can skip stages that do not affect the result.",
       "Short-circuiting ops stop early; `sorted` is a barrier; `peek` is for debugging.",
       "Know `map`/`flatMap`/`filter`/`distinct`/`sorted`/`limit`/`takeWhile` and terminals; `toList()` is unmodifiable.",
       "Collectors do the heavy lifting: `toMap` with merge, `groupingBy` + downstream, `partitioningBy`, `teeing`; `reduce` needs identity + associativity.",

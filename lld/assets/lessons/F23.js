@@ -308,7 +308,7 @@ for (int i = 0; i < 4 && feed.hasNext(); i++) System.out.println(feed.next());`,
         ["Huge or paged data", "lazy custom iterator", "fetch in `hasNext()`"],
         ["Merge sorted sources", "PQ of peeking iterators", "O(log k) per element"]],
       cards: [
-        { title: "Contract", items: ["`hasNext()` idempotent, no side effects", "`next()` throws `NoSuchElementException`", "`remove()` optional (`UnsupportedOperationException`)", "New cursor per `iterator()`"] },
+        { title: "Contract", items: ["`hasNext()` leaves the next element available; it may prefetch or perform I/O", "`next()` throws `NoSuchElementException`", "`remove()` optional (`UnsupportedOperationException`)", "New cursor per `iterator()`"] },
         { title: "Interview classics", items: ["BST iterator", "Flatten nested list", "Peeking iterator", "Zigzag / round-robin iterator", "Paginated API", "Merge k sorted"] },
         { title: "Java", items: ["`Iterator`, `ListIterator`", "`Spliterator`, `StreamSupport`", "`ResultSet`, `Scanner`", "fail-fast `modCount`"] }]
     },

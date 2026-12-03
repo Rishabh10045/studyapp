@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>30-Day Interview Plan · Study site</title>
-  <meta name="description" content="Deepak's 30-day daily plan (12 Nov – 11 Dec 2026): DSA, HLD, LLD, Java, multithreading, Spring Boot, Spring AI and FDE prep, with checkboxes and progress.">
+  <meta name="description" content="A 30-day interview plan covering Java, system design, machine coding, Spring Boot, Spring AI and FDE practice.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
   <style>
@@ -17,18 +17,30 @@
     .day summary::before { content: "▸"; color: var(--text-3); }
     .day[open] summary::before { content: "▾"; }
     .day summary .dn { font-family: var(--mono); font-size: 12px; color: var(--text-3); min-width: 46px; }
-    .day summary .dt { font-weight: 600; min-width: 150px; }
-    .day summary .fc { flex: 1; color: var(--text-2); font-size: 14px; min-width: 220px; }
+    .day summary .dt { font-weight: 600; }
+    .day summary .fc { flex: 1; color: var(--text-2); font-size: 14px; min-width: min(100%, 220px); }
     .day .body { padding: 0 0 16px; }
-    .blk td:first-child { width: 34px; }
+    .blk { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+    .blk li { display: grid; grid-template-columns: max-content minmax(110px, auto) minmax(105px, auto) minmax(0, 1fr); gap: 6px 14px; align-items: start; padding: 12px; font-size: 14px; }
+    .blk li + li { margin: 0; border-top: 1px solid var(--border); }
+    .blk li > * { min-width: 0; }
+    .blk .when { color: var(--text-2); font: 13px/1.5 var(--mono); }
+    .blk .duration { display: block; }
+    .blk .kind { justify-self: start; }
+    .blk .kind .pill { white-space: normal; }
+    #weeks .grid2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+    @media (max-width: 600px) {
+      .day summary .fc { flex-basis: 100%; }
+      .blk li { grid-template-columns: max-content minmax(0, 1fr) auto; }
+      .blk .block-content { grid-column: 2 / -1; }
+      .blk .kind .pill { max-width: 95px; }
+    }
     .blk input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--c0); cursor: pointer; }
-    .blk tr.done td:not(:first-child) { opacity: 0.55; }
-    .blk tr.done .bt { text-decoration: line-through; }
+    .blk .done .bt { text-decoration: line-through; }
     .blk .bt { font-weight: 600; }
     .blk .bd { color: var(--text-2); margin-top: 2px; }
     .blk .bl { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
     .blk .bl .soon { color: var(--text-3); font-size: 12px; }
-    td.when { white-space: nowrap; font-family: var(--mono); font-size: 13px; color: var(--text-2); }
     .wk.cur { border-color: var(--accent); }
     .wk ul { font-size: 14px; color: var(--text-2); }
     input[type=time] { font: inherit; font-size: 15px; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--text); }
@@ -52,7 +64,7 @@
   </header>
   <main class="wrap">
     <h1>30-Day Interview Plan</h1>
-    <p class="summary">A day-by-day plan aimed at SDE/backend and Forward Deployed Engineer interviews. Weekdays take about 3.5 hours, weekends about 7, and the last day about 2. Every day has DSA, a core lesson, hands-on coding and interview questions. Weekends add a 90-minute machine-coding round, an end-to-end HLD design and a mock.</p>
+    <p class="summary">Prepare for backend and Forward Deployed Engineer interviews. Most days take 3.5 hours. Intensive days pair coding and design practice with mocks or revision and take about 7 hours. Day 30 is a lighter review.</p>
 
     <nav class="toc" aria-label="Contents"><ol>
       <li><a href="#today">Today</a></li>
@@ -99,17 +111,17 @@
 
     <section class="sec" id="weeks">
       <h2>Week summaries</h2>
-      <p class="caption">Java lessons follow the order they are being written: J03–J14 in weeks 1–2, multithreading in weeks 2–3, Spring Boot and Spring AI in weeks 3–4.</p>
+      <p class="caption">Java foundations come first, followed by concurrency, Spring Boot and a Spring AI project.</p>
       <div class="grid2" id="week-cards"></div>
     </section>
 
     <section class="sec" id="days">
       <h2>Day by day</h2>
-      <p class="caption">Clock times start from the times you set here; take a 5-minute break between blocks.</p>
+      <p class="caption">Set start times for standard and intensive study days. The 30 days keep their lesson order when you change the start date. Blocks include a five-minute break between them.</p>
       <div class="controls">
         <div class="seg" id="view"></div>
-        <label class="field">Weekday start<input type="time" id="start-wd"></label>
-        <label class="field">Weekend start<input type="time" id="start-we"></label>
+        <label class="field">Standard day start<input type="time" id="start-standard"></label>
+        <label class="field">Intensive day start<input type="time" id="start-intensive"></label>
         <button class="btn" id="jump" type="button">Jump to today</button>
       </div>
       <div id="day-list"></div>
@@ -119,13 +131,12 @@
       <h2>How to use this plan</h2>
       <ol class="steps">
         <li><span class="t">Do the blocks in order and keep to the timer.</span><div class="dt">An unfinished DSA problem goes on a "flagged" list for the weekly revision; don't let it eat the lesson block.</div></li>
-        <li><span class="t">If a lesson shows "not written yet", swap it.</span><div class="dt">Java and Spring lessons are still being written in this order. Do the next ready lesson and come back.</div></li>
-        <li><span class="t">Only 3 hours on a weekday?</span><div class="dt">Cut DSA to 45 minutes and drop the interview-questions block. Never drop hands-on coding.</div></li>
-        <li><span class="t">Fell behind?</span><div class="dt">Use the weekend notes block to catch up. In week 4, mocks and the Spring AI project matter more than finishing every lesson.</div></li>
+        <li><span class="t">Only 3 hours on a standard day?</span><div class="dt">Cut DSA to 45 minutes and drop the interview-questions block. Never drop hands-on coding.</div></li>
+        <li><span class="t">Fell behind?</span><div class="dt">Use an intensive day’s notes block to catch up. In week 4, mocks and the Spring AI project matter more than finishing every lesson.</div></li>
       </ol>
       <div class="links" style="margin-top:16px"><a href="roadmap.html">HLD roadmap<span class="s">Fundamentals, design problems, interview framework</span></a><a href="lld/roadmap.html">LLD roadmap<span class="s">Patterns, concurrency, machine coding</span></a><a href="java/roadmap.html">Java &amp; Spring Boot roadmap<span class="s">Java, multithreading, Spring Boot, Spring AI</span></a><a href="java/fde.html">FDE roadmap<span class="s">Role, skills, decomposition practice</span></a></div>
     </section>
+    <a class="btn backtop" href="#">↑ Top</a>
   </main>
-  <a class="btn backtop" href="#">↑ Top</a>
 </body>
 </html>

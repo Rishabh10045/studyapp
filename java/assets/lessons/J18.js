@@ -156,14 +156,14 @@ waiter.join();
 lock.unlock();`,
       points: ["Threads waiting on j.u.c. locks show as WAITING/TIMED_WAITING (parked), not BLOCKED, in thread dumps"] },
     { title: "Fair vs non-fair",
-      text: "`new ReentrantLock(true)` grants the lock in **FIFO** order of waiting threads. The default **non-fair** lock lets a thread that just arrived **barge** in if the lock happens to be free, avoiding the cost of waking a parked thread. Non-fair is usually much faster; fair locks prevent starvation but have lower throughput because each hand-off involves a context switch. Choose fair only when starvation is a real, observed problem.",
+      text: "Under contention, `new ReentrantLock(true)` favors the longest-waiting thread. The thread scheduler still decides which threads run, reentrant acquisition is allowed, and untimed `tryLock()` can barge. Non-fair locking allows an arriving thread to acquire a free lock ahead of waiters. Fair locking reduces acquisition-time variance, often at a throughput cost. Measure under the actual workload.",
       table: [
         ["", "Non-fair (default)", "Fair"],
-        ["Order", "Barging allowed", "FIFO among waiters"],
-        ["Throughput", "High", "Lower (hand-off per release)"],
-        ["Starvation", "Possible in theory", "Prevented"],
+        ["Order", "Barging allowed", "Favors longest-waiting thread for queued acquisition"],
+        ["Throughput", "High", "Often lower under contention"],
+        ["Acquisition bias", "An arrival can barge", "Reduced by fair policy; scheduling is separate"],
         ["`tryLock()`", "Barges", "Still barges (use `tryLock(0, unit)` to respect fairness)"],
-        ["Same for", "`synchronized` (never fair)", "`ReentrantReadWriteLock(true)`, `Semaphore(n, true)`"]],
+        ["Same for", "`synchronized` (no fairness guarantee)", "`ReentrantReadWriteLock(true)`, `Semaphore(n, true)`"]],
       code: `for (boolean fair : new boolean[] { false, true }) {
     ReentrantLock lock = new ReentrantLock(fair);
     int[] counter = {0};
@@ -194,7 +194,7 @@ Thread producer = new Thread(() -> { try { for (String p : List.of("PNR1", "PNR2
 producer.start();
 for (int i = 0; i < 3; i++) System.out.println("took " + slot.take());` },
     { title: "ReadWriteLock: many readers or one writer",
-      text: "`ReentrantReadWriteLock` has two locks: the **read lock** can be held by many threads at once as long as no thread holds the **write lock**, which is exclusive. It pays off when reads are **frequent and long** and writes are rare (in-memory caches, lookup tables). Rules from the widget: a waiting writer makes new readers wait (no writer starvation); a writer may acquire the read lock (**downgrade**); a reader trying to get the write lock (**upgrade**) deadlocks itself. For a simple map, `ConcurrentHashMap` usually beats a map behind an RW lock.",
+      text: "`ReentrantReadWriteLock` has two locks: the **read lock** can be held by many threads at once as long as no thread holds the **write lock**, which is exclusive. It pays off when reads are **frequent and long** and writes are rare (in-memory caches, lookup tables). Rules from the widget: in current OpenJDK non-fair mode, a new non-reentrant reader can wait if the first queued thread is a writer; a writer may acquire the read lock (**downgrade**); a reader trying to get the write lock (**upgrade**) deadlocks itself. For a simple map, `ConcurrentHashMap` usually beats a map behind an RW lock.",
       code: `class RouteCache {
     private final ReentrantReadWriteLock rw = new ReentrantReadWriteLock();
     private final Map<String, Integer> fares = new HashMap<>();
@@ -334,7 +334,7 @@ System.out.println("deadlocked threads now: " + (mx.findDeadlockedThreads() == n
       { q: "A thread waits in `lock.lock()` and another thread interrupts it. What happens?", options: ["It throws InterruptedException immediately", "It keeps waiting until it gets the lock (with the interrupt flag set)", "The lock is released", "The JVM exits"], answer: 1, why: "`lock()` is not interruptible; use `lockInterruptibly()` or `tryLock(timeout)` for cancellable waits." },
       { q: "Why is the default ReentrantLock non-fair?", options: ["Fair locks are buggy", "Letting an arriving thread barge in avoids waking and switching to a parked thread, giving much higher throughput", "Fair locks don't support Conditions", "Non-fair locks prevent starvation"], answer: 1, why: "Fairness costs a hand-off per release. Use fair locks only for observed starvation." },
       { q: "Thread T1 holds the read lock of a ReentrantReadWriteLock and calls `writeLock().lock()`. What happens?", options: ["It upgrades atomically", "It blocks forever: the write lock waits for all readers, including T1", "IllegalMonitorStateException", "It succeeds if no other readers"], answer: 1, why: "Upgrading isn't supported. Release the read lock, acquire the write lock, and re-check the state. Downgrading (write → read) is allowed." },
-      { q: "Readers T1 and T2 hold a non-fair RW lock; writer T3 is waiting. Reader T4 arrives. What happens?", options: ["T4 gets the read lock immediately", "T4 waits behind T3 so the writer isn't starved", "T3 is cancelled", "T4 throws"], answer: 1, why: "When a writer is first in the queue, new (non-reentrant) readers block. The widget lets you reproduce this." },
+      { q: "In the OpenJDK widget scenario, T3 is the first queued writer and T4 calls readLock().lock() without already holding the lock. What happens?", options: ["T4 gets the read lock immediately", "T4 waits behind the queued writer", "T3 is cancelled", "T4 throws"], answer: 1, why: "When a writer is first in the queue, new (non-reentrant) readers can block on current OpenJDK. The public non-fair API makes no general ordering guarantee." },
       { q: "What must you do after an optimistic read with StampedLock?", options: ["Call unlockRead(stamp)", "Call validate(stamp) and, if it fails, re-read under a real read lock", "Nothing", "Convert to a write lock"], answer: 1, why: "No lock is held by an optimistic read, so there is nothing to unlock; the values are only trustworthy if validate returns true." },
       { q: "Which is a reason to choose `ReentrantLock` over `synchronized` on Java 21?", options: ["It's always faster", "Virtual threads blocking in synchronized pin their carrier thread; ReentrantLock doesn't", "synchronized lacks visibility guarantees", "ReentrantLock unlocks automatically"], answer: 1, why: "Plus tryLock, timeouts, interruptibility, fairness and multiple conditions. Pinning was removed in Java 24 (JEP 491)." },
       { q: "What does this print?", code: `ReentrantLock lock = new ReentrantLock();
@@ -385,14 +385,14 @@ Supplier<Boolean> reserve = () -> {
 };
 System.out.println(reserve.get() + " " + reserve.get() + " " + reserve.get() + " locked=" + lock.isLocked());` },
       { level: "Easy", q: "What is the difference between fair and non-fair locks?",
-        a: ["Fair: threads acquire in FIFO order of waiting; prevents starvation.",
+        a: ["Fair: contended acquisition favors longer-waiting threads. The policy does not determine scheduling order.",
           "Non-fair (default): an arriving thread can barge if the lock is free, skipping waiters.",
-          "Non-fair has much higher throughput because it avoids a context switch per hand-off.",
+          "Non-fair can give higher throughput by permitting barging. Compare latency distribution and throughput under contention.",
           "`tryLock()` barges even on fair locks."] },
       { level: "Medium", q: "Explain ReentrantReadWriteLock semantics, including upgrade and downgrade.",
         a: ["Read lock: shared among threads while no writer holds the write lock.",
           "Write lock: exclusive; waits until there are no readers and no writer.",
-          "Non-fair mode: if a writer is first in the queue, new readers wait (prevents writer starvation); reentrant reads still succeed.",
+          "Non-fair mode: if a writer is first in the queue, new non-reentrant readers typically wait on current OpenJDK. The non-fair API offers no general acquisition ordering guarantee.",
           "Downgrade: holding the write lock, take the read lock, then release the write lock. Allowed.",
           "Upgrade: holding the read lock and requesting the write lock blocks forever. Release the read lock first and re-validate after getting the write lock."],
         code: `ReentrantReadWriteLock rw = new ReentrantReadWriteLock();
@@ -479,7 +479,7 @@ System.out.println("loads: " + fares.loads.get() + " for 2 keys, DEL-BOM=" + far
     recap: [
       "Lock gives what synchronized can't: tryLock, timeouts, interruptible waits, fairness, multiple Conditions.",
       "Always `lock(); try { … } finally { unlock(); }`; ReentrantLock counts holds.",
-      "Read-write locks share reads and serialize writes; waiting writers block new readers; never upgrade.",
+      "Read-write locks share reads and serialize writes. Wait ordering depends on mode and reentrancy. Release a read lock before requesting the write lock, then recheck the condition.",
       "StampedLock's optimistic read must be validated; it isn't reentrant.",
       "Stripe locks to scale, keep critical sections short, and prefer synchronized unless you need the extra features (or avoid pinning on Java 21)."
     ]

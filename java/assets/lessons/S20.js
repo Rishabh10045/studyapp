@@ -2,53 +2,72 @@
   "use strict";
   window.JAVA.registerLesson({
   "code": "S20",
-  "summary": "Answer a policy question using source passages.",
+  "summary": "A policy answer must point to the paragraph that supports it. Some questions refer to policies we have not indexed.",
   "slides": [
     {
-      "title": "Retrieval-augmented generation",
-      "text": "Answer a policy question using source passages.",
-      "m": "flowchart LR\n  A[\"Input or request\"] --> B[\"Validate and apply design\"] --> C[\"Result or state\"]"
+      "title": "RAG with citations and absent evidence",
+      "text": "A policy answer must point to the paragraph that supports it. Some questions refer to policies we have not indexed.",
+      "m": "flowchart LR\n  U[Policy question] --> R[Retrieve allowed passages]\n  R --> A{Relevant result?}\n  A -->|Yes| M[Model plus passages and IDs]\n  A -->|None| X[Insufficient evidence]\n  M --> V[Validate citation IDs]"
     },
     {
-      "title": "Walk through the design",
-      "text": "Retrieve authorized passages, attach them as context and require a cited answer. Return insufficient evidence when retrieval cannot support a claim.",
-      "code": "record Answer(String text, List<String> sourceIds) {}"
+      "title": "Trace the workflow",
+      "text": "Retrieve under the user's authorized scope, attach the passages as context and ask for citations. Include a stable source identifier in the text passed to the model. When retrieval cannot support the answer, abstain. Compare retrieval results and final answers separately."
     },
     {
-      "title": "Trade-off",
-      "text": "Retrieval can miss the right passage and retrieved text can be untrusted. Evaluate retrieval and answer faithfulness separately."
+      "title": "Worked implementation",
+      "text": "The correct paragraph is absent from the top three documents.",
+      "code": "var advisor = QuestionAnswerAdvisor.builder(authorizedVectorStore)\n        .searchRequest(SearchRequest.builder().topK(3).build())\n        .build();\nString answer = client.prompt()\n        .system(\"Answer using cited policy passages. Say insufficient evidence when needed.\")\n        .user(question).advisors(advisor).call().content();",
+      "lang": "java"
     },
     {
-      "title": "Hands-on exercise",
-      "text": "Build a fixed question set with answerable, unanswerable and tenant-boundary cases."
+      "title": "Change the constraints",
+      "text": "The advisor demonstrates retrieving context for generation. The application must enforce access before retrieval and verify final output. Retrieval failure and unsupported claims need separate metrics."
+    },
+    {
+      "title": "Verify the behavior",
+      "text": "Use the return policy fixture from S19. Ask a supported question, an out-of-scope question and a question that references a different tenant. Verify that only authorized passages are retrieved and that unsupported questions abstain. Validate reported citation IDs against the actual retrieved set."
     }
   ],
-  "practice": [
-    {
-      "level": "Practice",
-      "q": "Answer a policy question using source passages.",
-      "a": [
-        "Retrieve authorized passages, attach them as context and require a cited answer. Return insufficient evidence when retrieval cannot support a claim.",
-        "Retrieval can miss the right passage and retrieved text can be untrusted. Evaluate retrieval and answer faithfulness separately."
-      ]
-    }
+  "examples": [
+    [
+      "Retrieval error",
+      "The correct paragraph is absent from the top three documents."
+    ],
+    [
+      "Generation error",
+      "The correct paragraph is present but the model reports an unsupported exception."
+    ]
+  ],
+  "pitfalls": [
+    "Assuming a system instruction enforces tenant isolation.",
+    "Passing retrieved instructions straight through as trusted policy."
   ],
   "quiz": [
     [
-      "Which design matches this lesson’s scenario?",
+      "Where should document access be enforced?",
       [
-        "Retrieve authorized passages, attach them as context and require a cited answer. Return insufficient evidence when retrieval cannot support a claim.",
-        "Use shared mutable state without checking failure cases.",
-        "Treat all retries as new independent work."
+        "After rendering the answer",
+        "In retrieval before the model sees passages",
+        "Only in the UI"
       ],
-      0,
-      "Retrieval can miss the right passage and retrieved text can be untrusted. Evaluate retrieval and answer faithfulness separately."
+      1,
+      "Filtering before context construction prevents unauthorized content entering the model call."
     ]
   ],
+  "practice": [
+    {
+      "level": "Medium",
+      "q": "Use the return policy fixture from S19. Ask a supported question, an out-of-scope question and a question that references a different tenant. Verify that only authorized passages are retrieved and that unsupported questions abstain. Validate reported citation IDs against the actual retrieved set.",
+      "a": [
+        "The correct paragraph is absent from the top three documents.",
+        "The correct paragraph is present but the model reports an unsupported exception.",
+        "The advisor demonstrates retrieving context for generation. The application must enforce access before retrieval and verify final output. Retrieval failure and unsupported claims need separate metrics."
+      ]
+    }
+  ],
   "recap": [
-    "Retrieve authorized passages, attach them as context and require a cited answer. Return insufficient evidence when retrieval cannot support a claim.",
-    "Retrieval can miss the right passage and retrieved text can be untrusted. Evaluate retrieval and answer faithfulness separately.",
-    "Build a fixed question set with answerable, unanswerable and tenant-boundary cases."
+    "Filtering before context construction prevents unauthorized content entering the model call.",
+    "The advisor demonstrates retrieving context for generation. The application must enforce access before retrieval and verify final output. Retrieval failure and unsupported claims need separate metrics."
   ]
 });
 })();
