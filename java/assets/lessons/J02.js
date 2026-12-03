@@ -122,7 +122,7 @@ BigDecimal total = new BigDecimal("0.10").add(new BigDecimal("0.20"));
 System.out.println("BigDecimal: " + total + ", 1/0.0 = " + 1 / 0.0 + ", 0.0/0.0 = " + 0.0 / 0.0);`,
       points: ["Use `long` for counts and epoch millis; `Math.addExact`/`multiplyExact` when overflow must fail loudly", "Money: `BigDecimal` built from a **String** (or `long` paise/cents), never `double`; compare with `compareTo`, not `equals` (`2.0` vs `2.00`)", "Widening (`int` → `long`) is automatic; narrowing needs a cast and may lose data", "`char + 1` is an `int`; `byte b = 10; b += 5;` compiles (compound assignment casts) but `b = b + 5` doesn't"] },
     { title: "Stack vs heap",
-      text: "Every thread has its own **stack**. Each method call pushes a **frame** holding its parameters and local variables: primitives directly, references as handles. **Objects** (anything made with `new`, arrays, strings) live on the **heap**, shared by all threads and cleaned up by the garbage collector. When a method returns, its frame is popped instantly; heap objects live as long as something still references them.",
+      text: "In the **JVM model**, each thread has a stack of method **frames** with slots for parameters and local values. References can point to objects in the shared, GC-managed heap. A method return removes its frame; an object can be collected when it is unreachable. A JIT can inline calls and eliminate allocations, so this drawing describes the logical model.",
       m: M(["flowchart LR",
         "  subgraph T[\"Thread main: stack\"]",
         "    direction TB",
@@ -422,9 +422,9 @@ try (var in = new ByteArrayInputStream("PNR123".getBytes(StandardCharsets.UTF_8)
     ],
     quiz: [
       { q: "How many primitive types does Java have?", options: ["4", "6", "8", "9 (including String)"], answer: 2, why: "byte, short, int, long, float, double, char, boolean. `String` is a class." },
-      { q: "Where do local primitive variables and the objects you create with `new` live?", options: ["Both on the heap", "Locals in the thread's stack frame; objects on the heap", "Both on the stack", "Objects in metaspace"], answer: 1, why: "References on the stack point to heap objects." },
-      { q: "What does this print?", code: `Integer a = 127, b = 127, c = 1000, d = 1000;
-System.out.println((a == b) + " " + (c == d));`, options: ["true true", "true false", "false false", "false true"], answer: 1, why: "`Integer.valueOf` caches -128…127." },
+      { q: "In the JVM memory model, where are local values and objects allocated?", options: ["Both on the heap", "Locals in the thread's stack frame; objects on the heap", "Both on the stack", "Objects in metaspace"], answer: 1, why: "The JVM model places local values in frames and objects on the heap. A JIT can optimize away actual allocations." },
+      { q: "What does this print on HotSpot with the default Integer cache settings?", code: `Integer a = 127, b = 127, c = 1000, d = 1000;
+System.out.println((a == b) + " " + (c == d));`, options: ["true true", "true false", "false false", "false true"], answer: 1, why: "128 and higher may be cached under other configurations. Compare boxed values with `equals` when value equality is required." },
       { q: "What does this print?", code: `String a = "hi";
 String b = new String("hi");
 System.out.println((a == b) + " " + a.equals(b) + " " + (a == b.intern()));`, options: ["true true true", "false true true", "false true false", "false false true"], answer: 1, why: "`new` creates a distinct object; `intern()` returns the pooled one." },

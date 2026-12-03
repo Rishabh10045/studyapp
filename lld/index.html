@@ -20,7 +20,7 @@
   </header>
   <main class="wrap">
     <h1>LLD Teaching App</h1>
-    <p class="summary">Deepak's lesson player for low-level design and machine-coding rounds. Each lesson has step-by-step slides with UML diagrams and Java code, an interactive model, real-world analogies, interview pitfalls, a quiz, a cheat sheet, practice questions with model answers and a recap. Progress is saved in this browser.</p>
+    <p class="summary">Study low-level design and machine-coding rounds with step-by-step lessons and practice questions. Progress is saved in this browser.</p>
 
     <div class="player">
       <aside class="sidebar" aria-label="Lessons">
@@ -56,7 +56,7 @@
             <div class="analogy" id="slide-analogy" hidden></div>
             <div id="slide-code" hidden></div>
             <div class="proscons" id="slide-proscons" hidden></div>
-            <div class="tablewrap" id="slide-table" hidden></div>
+            <div class="tablewrap" id="slide-table" role="region" aria-label="Slide table" tabindex="0" hidden></div>
             <div class="btnrow">
               <button class="btn" id="prev" type="button">Back</button>
               <button class="btn primary" id="next" type="button">Next</button>
@@ -89,7 +89,7 @@
           <section class="sec" id="cheatsheet" hidden>
             <h2>Cheat sheet</h2>
             <p class="caption">One screen to revise before an interview.</p>
-            <div class="tablewrap" id="cheat-table" hidden></div>
+            <div class="tablewrap" id="cheat-table" role="region" aria-label="Cheat sheet table" tabindex="0" hidden></div>
             <div class="cheat" id="cheat-cards"></div>
           </section>
 
@@ -110,7 +110,7 @@
         <p id="loading" hidden>Loading lesson…</p>
       </div>
     </div>
+    <a class="btn backtop" href="#">↑ Top</a>
   </main>
-  <a class="btn backtop" href="#">↑ Top</a>
 </body>
 </html>

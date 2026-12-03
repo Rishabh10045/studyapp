@@ -19,7 +19,7 @@
   </header>
   <main class="wrap">
     <h1>HLD Teaching App</h1>
-    <p class="summary">Deepak's lesson player for system design. Each lesson has step-by-step slides with diagrams, an interactive model, real-world examples, interview pitfalls, a quiz, an interview practice question and a recap. Progress and quiz answers are saved in this browser.</p>
+    <p class="summary">Study system design with step-by-step lessons and practice questions. Progress is saved in this browser.</p>
 
     <div class="player">
       <aside class="sidebar" aria-label="Lessons">
@@ -50,7 +50,7 @@
             <p id="slide-text"></p>
             <ul id="slide-points"></ul>
             <div class="proscons" id="slide-proscons" hidden></div>
-            <div class="tablewrap" id="slide-table" hidden></div>
+            <div class="tablewrap" id="slide-table" role="region" aria-label="Slide table" tabindex="0" hidden></div>
             <div class="btnrow">
               <button class="btn" id="prev" type="button">Back</button>
               <button class="btn primary" id="next" type="button">Next</button>
@@ -97,7 +97,7 @@
         <p id="loading" hidden>Loading lesson…</p>
       </div>
     </div>
+    <a class="btn backtop" href="#">↑ Top</a>
   </main>
-  <a class="btn backtop" href="#">↑ Top</a>
 </body>
 </html>

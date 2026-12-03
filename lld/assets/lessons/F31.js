@@ -17,7 +17,7 @@
       { title: "Word counts", text: "Parallel log processing counts occurrences per error code across 16 threads.", answer: "ConcurrentHashMap", why: "`map.merge(code, 1L, Long::sum)` (or `computeIfAbsent(code, k -> new LongAdder()).increment()`) is atomic per key." },
       { title: "Order book price levels", text: "A trading simulator needs the best bid (highest price) and best ask (lowest price) instantly, with concurrent inserts and removals.", answer: "ConcurrentSkipListMap", why: "`firstKey()`/`lastKey()` and range views on a concurrent sorted map; O(log n) operations." },
       { title: "Allowed IP list", text: "A firewall checks every request against a list of 50 allowed CIDR ranges that admins edit a few times a day.", answer: "CopyOnWriteArrayList", why: "Read-mostly, small, iterated on every request. (An immutable list in an `AtomicReference` is equally good.)" },
-      { title: "Per-user rate limiters", text: "Create one token bucket per user lazily on their first request, then reuse it.", answer: "ConcurrentHashMap", why: "`computeIfAbsent(userId, k -> new TokenBucket(...))` creates exactly one bucket per user atomically. Add eviction for inactive users." }
+      { title: "Per-user rate limiters", text: "Create one token bucket per user lazily on their first request, then reuse it.", answer: "ConcurrentHashMap", why: "`computeIfAbsent(userId, k -> new TokenBucket(...))` atomically installs a bucket on a cache miss. Eviction lets a later request create a new one." }
     ]
   });
 
@@ -63,7 +63,7 @@ System.out.println("ConcurrentHashMap.merge: " + chm.get("views"));`,
       table: [
         ["Method", "Does atomically", "Typical use"],
         ["`putIfAbsent(k, v)`", "Insert only if absent; returns existing", "First writer wins (seat holds, idempotency keys)"],
-        ["`computeIfAbsent(k, f)`", "Create value with `f` if absent (once)", "Lazy per-key objects: caches, rate limiters, locks per key"],
+        ["`computeIfAbsent(k, f)`", "Install a non-null result of `f` atomically when absent", "Lazy per-key objects: caches, rate limiters, locks per key"],
         ["`computeIfPresent(k, f)`", "Update or remove (return null) if present", "Decrement stock, remove when zero"],
         ["`compute(k, f)`", "Read-modify-write, present or not", "State transitions with custom rules"],
         ["`merge(k, v, f)`", "Insert `v` or combine with existing", "Counters, sums, appending"],
@@ -87,7 +87,7 @@ pool.shutdown();
 System.out.println("10 attempts (5 unique requests), sold " + sold + ", stock left " + stock.get("IPHONE-15"));`,
       points: ["Returning `null` from `compute`/`computeIfPresent` **removes** the entry", "Side effects inside the function (like `ok[0] = true`) are fine when they only record the decision; never do I/O there", "For counters under heavy contention: `computeIfAbsent(k, x -> new LongAdder()).increment()`"] },
     { title: "computeIfAbsent: memoisation and its traps",
-      text: "`computeIfAbsent` is the idiomatic thread-safe memoiser: the mapping function runs **at most once per key**, even if 100 threads ask at the same time (the others wait for that bin). Two traps: a **slow function** blocks every thread touching the same bin (other keys may share it), and a function that **modifies the same map** (recursive memoisation) is forbidden: CHM throws `IllegalStateException: Recursive update` (or may deadlock in older versions).",
+      text: "`computeIfAbsent` is the idiomatic thread-safe memoiser: a non-null result is installed atomically and concurrent callers can reuse that mapping. A null result, an exception or later removal leaves the key eligible for another computation. A slow function can delay other updates to the same bin. Keep the mapping function short and avoid changes to this map from inside it; detectable recursive updates can throw `IllegalStateException`.",
       code: `ConcurrentHashMap<String, String> rates = new ConcurrentHashMap<>();
 AtomicInteger apiCalls = new AtomicInteger();
 ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -106,7 +106,7 @@ class Fib {
 try { new Fib().of(30); System.out.println("no error this time"); }
 catch (IllegalStateException e) { System.out.println("recursive computeIfAbsent: " + e.getMessage()); }
 pool.shutdown();`,
-      points: ["For slow loads (remote calls), cache a `CompletableFuture<V>` instead: `computeIfAbsent(k, x -> CompletableFuture.supplyAsync(load))` returns instantly and every caller shares the same future", "For recursion, compute outside the map (plain loop or a separate `HashMap` per thread) and `putIfAbsent` the result", "Production caches: Caffeine gives you this plus expiry, size bounds and stats"] },
+      points: ["For slow loads, create a future with a bounded executor and share it through the map. After the future is installed, attach a completion callback that conditionally removes that exact future on failure, or keep it only for a bounded retry backoff.", "For recursion, compute outside the map (plain loop or a separate `HashMap` per thread) and `putIfAbsent` the result", "Production caches: Caffeine gives you this plus expiry, size bounds and stats"] },
     { title: "CopyOnWriteArrayList: snapshot reads, expensive writes",
       text: "Every write (`add`, `set`, `remove`) copies the whole backing array and swaps a volatile reference. Readers and iterators work on the array they started with, so they never lock and never see a half-done change. That's ideal for small, **read-mostly** lists like listeners, routing rules and allow-lists; terrible for large or write-heavy lists (each write is O(n) and allocates).",
       code: `List<Consumer<String>> listeners = new CopyOnWriteArrayList<>();
@@ -209,7 +209,7 @@ List<Future<?>> fs = new ArrayList<>();
 for (int t = 0; t < 8; t++) fs.add(pool.submit(() -> { for (int i = 0; i < 20_000; i++) { int k = ThreadLocalRandom.current().nextInt(5_000); if (striped.get(k).isEmpty()) striped.put(k, k * k); } }));
 for (Future<?> f : fs) f.get(); pool.shutdown();
 System.out.println("striped cache size ≤ capacity: " + (striped.size() <= 1_000));`,
-      points: ["A `ReadWriteLock` doesn't help here: access-order `get` mutates the linked list, so it needs the write lock", "Load-through without stampedes: cache `CompletableFuture<V>` values via `computeIfAbsent` so concurrent misses share one load", "Add TTL (store expiry per entry), metrics (hit rate), and size by weight (bytes) if values vary"] },
+      points: ["A `ReadWriteLock` doesn't help here: access-order `get` mutates the linked list, so it needs the write lock", "Load-through without stampedes: share `CompletableFuture<V>` values via `computeIfAbsent`. Give failures a retry policy and use conditional removal to avoid removing a newer future.", "Add TTL (store expiry per entry), metrics (hit rate), and size by weight (bytes) if values vary"] },
     { title: "Mini LLD: in-memory metrics registry",
       text: "An observability library records request counts and latency per endpoint from every request thread, and a scraper reads everything every 15 s (Prometheus-style). Writes are extremely frequent, reads rare; the read may be slightly stale but must not block writers.",
       code: `class Timer {
@@ -382,7 +382,7 @@ System.out.println("keys = " + m.size() + ", count for key 7 = " + m.get(7));`,
     recap: [
       "Synchronized wrappers make single calls safe; compound actions still race. Use concurrent collections with atomic methods.",
       "`ConcurrentHashMap`: lock-free reads, CAS/per-bin locks for writes; `compute`/`merge`/`putIfAbsent` make check-then-act atomic; no nulls.",
-      "`computeIfAbsent` memoises once per key; keep functions short, never recursive; cache futures for slow loads.",
+      "`computeIfAbsent` atomically installs a non-null mapping. Failure, a null result or eviction permits another attempt. Share futures for slow loads and define failure cleanup.",
       "`CopyOnWriteArrayList` for small read-mostly lists; concurrent queues for non-blocking hand-off; `ConcurrentSkipListMap` for sorted data.",
       "Iteration is weakly consistent or snapshot-based and `size()` is an estimate; enforce limits with atomics or semaphores."
     ]

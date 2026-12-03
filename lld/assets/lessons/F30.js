@@ -199,7 +199,7 @@ q2.drainTo(leftovers);                                                         /
 System.out.println("forced stop; leftovers saved for retry: " + leftovers);`,
       points: ["With N consumers you need N pills; with multiple producers, send pills only after **all** producers finish (use a `CountDownLatch` or a coordinator)", "Never use a pill value that could be a real item; compare by identity or use a dedicated type", "Add a JVM shutdown hook or `@PreDestroy` that stops producers first, then drains consumers"] },
     { title: "Mini LLD: an asynchronous logger",
-      text: "Request threads must never wait for disk. An async logger (like Log4j2's async appenders or Logback's `AsyncAppender`) puts log events on a bounded queue; a **single** background writer drains it in batches and writes them in order. When the queue is full, DEBUG/INFO events are dropped (and counted) but WARN/ERROR block briefly so important events are never lost. `close()` flushes everything.",
+      text: "One background writer processes accepted events in queue order. DEBUG/INFO drop if there is no room; WARN/ERROR wait up to 200 ms for a slot and can still drop. The sample serializes admission with shutdown so a log cannot appear after the stop marker. Shutdown attempts every admitted delivery and waits for the worker. The sink must bound its call latency; sink failures are counted separately and in-memory buffering offers no crash durability.",
       m: H.cd(["classDiagram",
         "  class AsyncLogger { -BlockingQueue~LogEvent~ queue; -Thread writer; -LongAdder dropped; +log(Level l, String msg); +close() }",
         "  class LogEvent { <<record>>; +long ts; +Level level; +String thread; +String msg }",
@@ -213,7 +213,9 @@ class AsyncLogger implements AutoCloseable {
     private static final LogEvent STOP = new LogEvent(Level.INFO, "", "");
     private final BlockingQueue<LogEvent> q;
     private final LongAdder dropped = new LongAdder();
+    private final LongAdder unconfirmed = new LongAdder();
     private final Thread writer;
+    private boolean closing;
     AsyncLogger(int capacity, Sink sink) {
         q = new ArrayBlockingQueue<>(capacity);
         writer = new Thread(() -> {
@@ -222,8 +224,14 @@ class AsyncLogger implements AutoCloseable {
                 while (true) {
                     batch.add(q.take());                                       // wait for at least one
                     q.drainTo(batch, 255);                                     // then grab up to 255 more
-                    boolean stop = batch.remove(STOP);
-                    if (!batch.isEmpty()) sink.write(List.copyOf(batch));
+                    boolean stop = batch.get(batch.size() - 1) == STOP;
+                    if (stop) batch.remove(batch.size() - 1);
+                    try {
+                        if (!batch.isEmpty()) sink.write(List.copyOf(batch));
+                    } catch (RuntimeException e) {
+                        // The sink might have partially written this batch.
+                        unconfirmed.add(batch.size());
+                    }
                     batch.clear();
                     if (stop) return;
                 }
@@ -231,15 +239,31 @@ class AsyncLogger implements AutoCloseable {
         }, "log-writer");
         writer.start();
     }
-    void log(Level l, String msg) {
+    synchronized void log(Level l, String msg) {
+        if (closing) {
+            dropped.increment();
+            return;
+        }
         LogEvent e = new LogEvent(l, Thread.currentThread().getName(), msg);
         try {
             boolean ok = l.compareTo(Level.WARN) >= 0 ? q.offer(e, 200, TimeUnit.MILLISECONDS) : q.offer(e);
             if (!ok) dropped.increment();
-        } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+        } catch (InterruptedException ie) {
+            dropped.increment();
+            Thread.currentThread().interrupt();
+        }
     }
     long dropped() { return dropped.sum(); }
-    public void close() throws InterruptedException { q.put(STOP); writer.join(); }
+    long unconfirmed() { return unconfirmed.sum(); }
+    public void close() throws InterruptedException {
+        synchronized (this) {
+            if (!closing) {
+                q.put(STOP);
+                closing = true;
+            }
+        }
+        writer.join();
+    }
 }
 
 List<Integer> batchSizes = Collections.synchronizedList(new ArrayList<>());
@@ -248,11 +272,13 @@ Sink slowDisk = batch -> { batchSizes.add(batch.size()); written.addAndGet(batch
 AsyncLogger log = new AsyncLogger(1024, slowDisk);
 ExecutorService requests = Executors.newFixedThreadPool(8);
 for (int i = 0; i < 5000; i++) { int n = i; requests.submit(() -> log.log(n % 100 == 0 ? Level.ERROR : Level.INFO, "req " + n)); }
-requests.shutdown(); requests.awaitTermination(2, TimeUnit.SECONDS);
+requests.shutdown();
 log.close();
-System.out.println("written " + written.get() + " + dropped " + log.dropped() + " = 5000: " + (written.get() + log.dropped() == 5000));
+if (!requests.awaitTermination(10, TimeUnit.SECONDS)) throw new AssertionError("request pool still running");
+if (written.get() + log.dropped() + log.unconfirmed() != 5000) throw new AssertionError("missing event accounting");
+System.out.println("written " + written.get() + ", dropped " + log.dropped() + ", unconfirmed " + log.unconfirmed());
 System.out.println("batched writes: " + batchSizes.size() + " batches for " + written.get() + " events");`,
-      points: ["Single consumer = ordering preserved and no locking inside the sink", "`take()` then `drainTo()` batches naturally under load and stays responsive when idle", "Log the dropped count periodically (and alert on it)"] },
+      points: ["Single consumer = ordering preserved and no locking inside the sink", "`take()` then `drainTo()` batches naturally under load and stays responsive when idle", "Track rejected and unconfirmed events separately. A caller can wait for the admission lock held by another producer, so the 200 ms bounds only the queue offer. Durable audit events need persistent handoff."] },
     { title: "Mini LLD: kitchen dispatch with priorities and delayed retries",
       text: "A cloud kitchen receives orders from several apps. Priority customers and orders close to their promised time should be cooked first; when no rider is available for a ready order, assignment is retried after a back-off. Producers: order intake threads. Consumers: cooks (priority queue) and a rider-assignment worker (delay queue).",
       code: `record KitchenOrder(String id, boolean priority, long promisedAt) {}

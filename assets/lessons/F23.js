@@ -37,7 +37,7 @@
       q("m").innerHTML = [[r.maj, "Majority (quorum)"], [Math.floor((s.n - 1) / 2), "Failures tolerated"], [up + " / " + s.n, "Nodes up"], [s.term, "Current term"]]
         .map(function (m) { return "<div class='metric'><div class='v'>" + m[0] + "</div><div class='l'>" + m[1] + "</div></div>"; }).join("");
       var c = q("c");
-      if (r.winner >= 0) { c.className = "callout success"; c.innerHTML = "<strong>N" + (r.winner + 1) + " is leader</strong> and can commit writes: each entry needs acks from " + r.maj + " nodes." + (s.part ? " The minority side can't elect a leader, so it rejects writes — no split brain." : ""); }
+      if (r.winner >= 0) { c.className = "callout success"; c.innerHTML = "<strong>N" + (r.winner + 1) + " is leader</strong> and can commit a current-term entry after it reaches " + r.maj + " nodes. Earlier entries in its log commit with that entry." + (s.part ? " The minority cannot elect a new leader or commit writes. An isolated old leader might still append locally." : ""); }
       else { c.className = "callout"; c.style.borderColor = "var(--danger)"; c.innerHTML = "<strong>No leader.</strong> No group of " + r.maj + " reachable nodes, so the cluster is unavailable for writes (it chooses consistency over availability)."; }
     }
     el.addEventListener("click", function (e) {
@@ -58,9 +58,9 @@
       { t: "Why consensus?", x: "Replicated systems need nodes to agree: who is the leader, which writes are committed, who holds a lock, what the configuration is.",
         p: ["Without agreement you get split brain: two leaders accepting conflicting writes", "Consensus = nodes agree on a value even if some crash or messages are delayed", "Used in: database failover, Kafka (KRaft), Kubernetes (etcd), distributed locks, configuration", "Classic algorithms: Paxos (Lamport) and Raft (Ongaro & Ousterhout, 2014)"],
         m: "flowchart LR\n  A[\"Node A: I'm leader!\"]:::bad --- B[\"Node B: No, I'm leader!\"]:::bad\n  A --> C[\"Conflicting writes\"]\n  B --> C" },
-      { t: "Majority quorums", x: "Decisions need a majority of the N nodes. Any two majorities overlap in at least one node, so two conflicting decisions can't both win.",
+      { t: "Majority quorums", x: "Any two majorities overlap in at least one node. Raft combines this overlap with term, voting and log rules to preserve agreed entries.",
         table: [["Nodes (N)", "Majority", "Failures tolerated"], ["3", "2", "1"], ["5", "3", "2"], ["7", "4", "3"], ["4", "3", "1 (no better than 3)"]],
-        p: ["2f + 1 nodes tolerate f failures", "Use odd sizes; 3 or 5 is typical", "More nodes = more fault tolerance but slower writes (more acks)"],
+        p: ["2f + 1 nodes tolerate f failures", "Use odd sizes; 3 or 5 is typical", "A larger majority can tolerate more failures. Measure commit latency with the actual node placement."],
         m: "flowchart LR\n  M1[\"Majority 1: N1 N2 N3\"]:::s0 --> O[\"overlap: N3\"]:::s1\n  M2[\"Majority 2: N3 N4 N5\"]:::s2 --> O" },
       { t: "Raft roles and terms", x: "Raft was designed to be understandable. Each node is a follower, candidate or leader. Time is divided into numbered terms with at most one leader each.",
         p: ["Followers expect heartbeats from the leader", "If a follower hears nothing for a randomized election timeout, it becomes a candidate, increments the term and requests votes", "A node votes for at most one candidate per term", "Majority of votes → leader; it sends heartbeats to keep authority"],
@@ -68,12 +68,12 @@
       { t: "Raft leader election", x: "Randomized timeouts make it likely one node times out first and wins before others start.",
         p: ["Candidates must have an up-to-date log to win votes (so committed entries aren't lost)", "Split vote → nobody wins → new term with new random timeouts", "Typical election timeouts: hundreds of milliseconds", "An old leader that rejoins sees the higher term and steps down"],
         m: "sequenceDiagram\n  participant N1 as N1 (leader)\n  participant N2\n  participant N3\n  Note over N1: crashes\n  Note over N2: timeout first\n  N2->>N3: RequestVote (term 5)\n  N3-->>N2: vote granted\n  Note over N2: 2 of 3 votes → leader of term 5\n  N2->>N3: heartbeat (AppendEntries)" },
-      { t: "Raft log replication", x: "Clients send writes to the leader. The leader appends to its log and replicates to followers; an entry is committed once stored on a majority.",
-        p: ["Committed entries are applied to each node's state machine in the same order", "A replicated state machine: same log in → same state out", "Followers with gaps are repaired by the leader", "Reads can be linearizable if served by the leader after confirming it is still leader (or via leases)"],
-        m: "sequenceDiagram\n  participant C as Client\n  participant L as Leader\n  participant F1 as Follower 1\n  participant F2 as Follower 2\n  C->>L: SET x=5\n  L->>F1: AppendEntries [x=5]\n  L->>F2: AppendEntries [x=5]\n  F1-->>L: ok\n  Note over L: 2 of 3 stored → committed\n  L-->>C: success\n  F2-->>L: ok (later)" },
-      { t: "Partitions and safety", x: "During a partition only the side with a majority can elect a leader and commit. The minority side stops accepting writes.",
+      { t: "Raft log replication", x: "Clients send writes to the leader, which appends and replicates them. The leader advances its commit index by counting replicas only for entries from its current term.",
+        p: ["When a current-term entry reaches a majority, the committed prefix advances through that entry, including earlier terms. Counting copies of an older-term entry alone cannot commit it.", "Example: a term 5 leader replicates a term 5 no-op to a majority. This commits the no-op and any preceding term 4 entries in its log.", "Followers with gaps are repaired by the leader", "Apply committed entries in order. For linearizable reads, use a protocol that confirms current authority and waits for the local state machine to catch up to the required commit index."],
+        m: "sequenceDiagram\n  participant C as Client\n  participant L as Leader\n  participant F1 as Follower 1\n  participant F2 as Follower 2\n  C->>L: SET x=5\n  L->>F1: AppendEntries term 5, x=5\n  L->>F2: AppendEntries term 5, x=5\n  F1-->>L: durably stored\n  Note over L: Term 5 entry on 2 of 3 commits its prefix\n  L-->>C: Success after apply\n  F2-->>L: durably stored later" },
+      { t: "Partitions and safety", x: "During a partition, a majority is necessary to elect a leader and commit new entries. An isolated old leader may append locally, but cannot confirm success without a commit.",
         p: ["This is a CP choice (F04): consistent, but the minority is unavailable", "Old leader in the minority can't commit (no majority acks)", "When the partition heals, minority nodes catch up from the new leader", "Consensus can't guarantee progress in every possible timing (FLP result), so practical systems rely on timeouts"],
-        m: "flowchart LR\n  subgraph A[\"Minority side\"]\n    O[\"Old leader N1\"]:::bad\n    N2[\"N2\"]\n  end\n  subgraph B[\"Majority side\"]\n    L[\"New leader N3\"]:::s0\n    N4[\"N4\"]\n    N5[\"N5\"]\n  end\n  O -. \"writes can't commit\" .-> X[\"rejected\"]\n  L --> OK[\"writes commit with 3 of 5\"]:::s2" },
+        m: "flowchart LR\n  subgraph A[\"Minority side\"]\n    O[\"Old leader N1\"]:::bad\n    N2[\"N2\"]\n  end\n  subgraph B[\"Majority side\"]\n    L[\"New leader N3\"]:::s0\n    N4[\"N4\"]\n    N5[\"N5\"]\n  end\n  O -. \"no quorum\" .-> X[\"Local append possible<br/>no commit acknowledgement\"]\n  L --> OK[\"writes commit with 3 of 5\"]:::s2" },
       { t: "Paxos and friends", x: "Paxos (Lamport, published 1998) was the first widely known practical consensus algorithm; Raft is equivalent in fault tolerance but easier to implement.",
         table: [["Algorithm / system", "Where you see it"], ["Paxos / Multi-Paxos", "Google Chubby, Spanner"], ["Raft", "etcd, Consul, CockroachDB, TiKV, Kafka KRaft"], ["Zab", "Apache ZooKeeper"]],
         p: ["You rarely implement consensus yourself — use etcd, ZooKeeper or a database that has it built in"],
@@ -85,7 +85,7 @@
         p: ["Each new leadership/lock grant gets a higher number (fencing token), e.g. etcd revision or ZooKeeper zxid", "The storage system rejects writes with a token lower than one it has seen", "Clocks drift, so lease safety needs margins", "Described clearly by Martin Kleppmann in 'Designing Data-Intensive Applications'"],
         m: "sequenceDiagram\n  participant A as Old leader (token 33)\n  participant B as New leader (token 34)\n  participant S as Storage\n  Note over A: long GC pause, lease expires\n  B->>S: write (token 34)\n  S-->>B: ok\n  A->>S: write (token 33)\n  S-->>A: rejected: token 33 < 34" },
       { t: "Consensus in interviews", x: "Mention it where correctness depends on a single leader or a single owner.",
-        p: ["'Metadata stored in etcd/ZooKeeper (Raft/Zab) for consistent config and leader election.'", "'Each shard is a Raft group of 3 replicas; writes commit on majority.'", "'A single scheduler is elected with a lease; fencing tokens guard writes.'", "Know: 2f+1 nodes for f failures; minority partition becomes unavailable", "Don't put high-volume data through consensus; it's for small, critical state"],
+        p: ["'Metadata stored in etcd/ZooKeeper (Raft/Zab) for consistent config and leader election.'", "'Each shard is a three-replica Raft group. The leader commits a current-term entry once it reaches a majority.'", "'A single scheduler is elected with a lease; fencing tokens guard writes.'", "Know: 2f+1 nodes for f failures; minority partition becomes unavailable", "Don't put high-volume data through consensus; it's for small, critical state"],
         m: "flowchart LR\n  APP[\"Services\"] --> KV[(\"Data shards<br/>each a 3-node Raft group\")]:::s0\n  APP --> CO[(\"etcd: config, leader election\")]:::s1" }
     ],
     widget: { heading: "Quorum and leader election simulator", caption: "Crash nodes or split the network and see when the cluster can still elect a leader and commit writes.", render: widget },
@@ -105,8 +105,8 @@
     ],
     quiz: [
       ["How many failures can a 5-node Raft cluster tolerate?", ["1", "2", "3", "4"], 1, "Majority is 3, so 2 nodes can fail."],
-      ["Why are majorities used?", ["They're fastest", "Any two majorities overlap, so conflicting decisions can't both succeed", "They save disk", "They avoid networking"], 1, "The overlapping node prevents split brain."],
-      ["In Raft, when is a log entry committed?", ["When the leader writes it", "When stored on a majority of nodes", "When all nodes store it", "After 1 second"], 1, "Majority replication makes it durable across leader changes."],
+      ["Why are majorities used?", ["They're fastest", "Any two majorities overlap, enabling voting and log rules to preserve decisions", "They save disk", "They avoid networking"], 1, "For example, Raft grants at most one vote per node per term, so two candidates cannot each get a majority in the same term."],
+      ["A term 5 leader sees an uncommitted term 4 entry on a majority. What can it do to commit through that index?", ["Advance commit index immediately based on the term 4 acknowledgements", "Replicate a term 5 entry after it to a majority, committing the prefix", "Commit only when every node is online", "Wait one second, then commit"], 1, "Raft restricts commit-index advancement by replica count to current-term entries. The resulting committed prefix includes preceding entries."],
       ["What triggers a Raft election?", ["A client request", "A follower's election timeout with no heartbeat", "A timer every hour", "Disk full"], 1, "Randomized timeouts reduce split votes."],
       ["During a partition 2 | 3 nodes, which side can commit writes?", ["Both", "The side with 3 nodes", "The side with 2 nodes", "Neither"], 1, "Only the majority side can form a quorum."],
       ["What is a fencing token for?", ["Encrypting logs", "Rejecting writes from a stale leader/lock holder", "Load balancing", "Compressing data"], 1, "Storage refuses tokens lower than the latest seen."],
@@ -128,7 +128,7 @@
     recap: [
       "Consensus lets nodes agree on a leader or log despite failures.",
       "Majority quorums: 2f + 1 nodes tolerate f failures; use odd sizes.",
-      "Raft: randomized election timeouts, terms, entries commit on majority.",
+      "Raft uses terms and randomized elections. A current-term entry replicated to a majority commits its log prefix.",
       "In a partition, only the majority side makes progress (CP).",
       "Use etcd/ZooKeeper for election; protect with leases + fencing tokens."
     ]

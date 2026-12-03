@@ -137,7 +137,7 @@ for (int w = 0; w < workers; w++) {
 for (Thread t : ts) t.join();
 System.out.println(rounds + ", total " + total[0]);` },
     { title: "Semaphore: limit concurrency",
-      text: "A semaphore holds **permits**. `acquire()` takes one (blocking while none are free), `release()` returns one. It limits **how many threads** do something at once: calls to a fragile downstream API, open files, expensive reports. Release in `finally`. Use `tryAcquire(timeout)` to fail fast instead of queueing forever. Permits are **not owned**: any thread can release, and releasing more than acquired silently increases the limit, so keep acquire/release symmetric. `new Semaphore(n, true)` is fair (FIFO).",
+      text: "A semaphore holds **permits**. `acquire()` takes one (blocking while none are free), `release()` returns one. It limits **how many threads** do something at once: calls to a fragile downstream API, open files, expensive reports. Release in `finally`. Use `tryAcquire(timeout)` to fail fast instead of queueing forever. Permits are **not owned**: any thread can release, and releasing more than acquired silently increases the limit, so keep acquire/release symmetric. A fair semaphore orders blocking acquisitions at internal queue points. Thread scheduling is separate, and untimed `tryAcquire()` can barge even in fair mode.",
       code: `Semaphore airlineApi = new Semaphore(3);                      // at most 3 concurrent calls
 AtomicInteger inFlight = new AtomicInteger(), maxSeen = new AtomicInteger();
 try (ExecutorService pool = Executors.newFixedThreadPool(10)) {
@@ -246,7 +246,7 @@ System.out.println(outcomes + ", broken=" + barrier.isBroken());
 barrier.reset();
 System.out.println("after reset(): broken=" + barrier.isBroken());` },
     { title: "Under the hood: AbstractQueuedSynchronizer",
-      text: "`ReentrantLock`, `ReentrantReadWriteLock`, `Semaphore`, `CountDownLatch` and `ThreadPoolExecutor`'s workers are built on **AQS**: one `int state` changed with CAS, plus a FIFO queue of parked threads. A subclass only defines what *acquire* and *release* mean for `state`, in **exclusive** mode (`tryAcquire`/`tryRelease`: locks) or **shared** mode (`tryAcquireShared`/`tryReleaseShared`: latches, semaphores). AQS handles queueing, parking, timeouts, interruption and fairness. Writing your own is rare but a good way to understand the library.",
+      text: "`ReentrantLock`, `ReentrantReadWriteLock`, `Semaphore`, `CountDownLatch` and `ThreadPoolExecutor`'s workers are built on **AQS**: one `int state` changed with CAS, plus a FIFO queue of parked threads. A subclass only defines what *acquire* and *release* mean for `state`, in **exclusive** mode (`tryAcquire`/`tryRelease`: locks) or **shared** mode (`tryAcquireShared`/`tryReleaseShared`: latches, semaphores). AQS provides queueing, parking, timeouts and interruption. Subclasses decide whether their acquisition checks honor queued predecessors. Writing your own is rare but a good way to understand the library.",
       m: M(["flowchart LR",
         "  A[\"acquire()\"]:::s0 --> T{\"tryAcquire: CAS on state\"}",
         "  T -->|success| R[\"proceed\"]:::s2",
@@ -341,7 +341,7 @@ System.out.println(latch.getCount() + " " + latch.await(0, TimeUnit.SECONDS));`,
       { level: "Easy", q: "Use a CountDownLatch to wait for three services to initialise, with a timeout.",
         a: ["Create `new CountDownLatch(3)`.",
           "Each initialiser calls `countDown()` in finally.",
-          "The main thread calls `await(timeout)` and fails startup if it returns false."],
+          "The main thread calls `await(timeout)`. A false result means the deadline expired. A true result means all three attempts reached countDown. Check their results or Futures separately before marking startup successful."],
         code: `CountDownLatch init = new CountDownLatch(3);
 try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
     for (int i = 0; i < 3; i++) { int ms = 10 * (i + 1); pool.submit(() -> { try { Thread.sleep(ms); } catch (InterruptedException e) { } finally { init.countDown(); } }); }

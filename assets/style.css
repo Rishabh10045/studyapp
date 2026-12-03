@@ -1,8 +1,8 @@
 :root {
-  --bg: #ffffff; --bg-subtle: #f6f7f9; --text: #111418; --text-2: #4b5260; --text-3: #7a8191;
-  --border: #e3e6eb; --border-strong: #c9ced6; --accent: #2563eb; --accent-subtle: #e8f0fe;
+  --bg: #ffffff; --bg-subtle: #f6f7f9; --text: #111418; --text-2: #4b5260; --text-3: #646d7e;
+  --border: #e3e6eb; --border-strong: #c9ced6; --accent: #1d4ed8; --accent-subtle: #e8f0fe;
   --c0: #3b82f6; --c1: #eab308; --c2: #06b6d4; --other: #a3a8b3;
-  --success: #15803d; --success-bg: #e7f6ec; --warning: #b45309; --warning-bg: #fdf3e2; --danger: #b91c1c; --danger-bg: #fdeaea;
+  --success: #166534; --success-bg: #e7f6ec; --warning: #b45309; --warning-bg: #fdf3e2; --danger: #b91c1c; --danger-bg: #fdeaea;
   --radius: 12px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -15,6 +15,7 @@
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 16px; line-height: 1.55; }
 .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 24px 80px; }
 .topnav { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 12px 24px; position: sticky; top: 0; background: var(--bg); z-index: 10; }
@@ -39,10 +40,12 @@ a { color: var(--accent); }
 .toc a { text-decoration: none; color: var(--text-2); }
 .toc a:hover { color: var(--text); }
 .card { border: 1px solid var(--border); border-radius: 16px; padding: 20px; background: var(--bg); }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .diagram { border: 1px solid var(--border); border-radius: 16px; padding: 16px; overflow-x: auto; text-align: center; min-height: 80px; }
 .diagram svg { max-width: 100%; height: auto; }
+.diagram .readable-diagram { min-width: var(--diagram-readable-width, 0); }
+.diagram-scroll-hint { position: sticky; left: 0; margin-bottom: 8px; color: var(--text-3); font-size: 13px; text-align: left; }
 .diagram .d { font-size: 12px; opacity: 0.8; font-weight: 400; }
 pre.fallback { text-align: left; font-size: 12px; white-space: pre-wrap; color: var(--text-3); }
 .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
@@ -119,8 +122,13 @@ ul.cons li::before { content: "−"; color: var(--danger); font-weight: 700; dis
 .links a:hover { background: var(--bg-subtle); }
 .links a .s { display: block; color: var(--text-3); font-size: 12px; font-weight: 400; }
 /* Teaching app */
-.player { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
-@media (max-width: 900px) { .player { grid-template-columns: 1fr; } }
+.player { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+#content { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .topnav { position: static; }
+  section.sec { scroll-margin-top: 12px; }
+  .player { grid-template-columns: minmax(0, 1fr); }
+}
 .sidebar { border: 1px solid var(--border); border-radius: 16px; padding: 12px; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
 @media (max-width: 900px) { .sidebar { position: static; max-height: 340px; } }
 .sidebar .g { font-size: 12px; color: var(--text-3); margin: 12px 8px 4px; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -146,3 +154,10 @@ input[type=range] { width: 100%; accent-color: var(--c0); }
 .quizq + .quizq { margin-top: 12px; }
 .backtop { position: fixed; right: 18px; bottom: 18px; }
 .ring text { font-size: 13px; }
+
+@media (max-width: 640px) {
+  .bar { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .bar .track { grid-column: 1 / -1; grid-row: 2; }
+  .bar .val { text-align: right; white-space: normal; }
+  #widget-body [data-r="nodes"] > div { max-width: 100%; flex-wrap: wrap; }
+}

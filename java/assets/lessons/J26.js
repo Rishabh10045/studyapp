@@ -172,7 +172,7 @@ try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
     System.out.println("completed " + (f1.get() + f2.get()) + "/400 operations, no deadlock");
 }` },
     { title: "Livelock and why back-off needs jitter",
-      text: "In a **livelock** threads aren't blocked; they are busy responding to each other. Two threads that both take their first lock, fail `tryLock` on the second, release, wait **the same fixed time** and retry can repeat that dance indefinitely. Network protocols hit the same issue (Ethernet collisions), and the fix is the same: **randomised (jittered) exponential back-off**, a retry limit, or breaking symmetry (priorities, ordering). Livelocks show up as high CPU with threads `RUNNABLE` or `TIMED_WAITING` in retry loops, and successive dumps show different stacks but no progress metric moving.",
+      text: "In a **livelock** threads aren't blocked; they are busy responding to each other. Two threads that both take their first lock, fail `tryLock` on the second, release, wait **the same fixed time** and retry can repeat that dance indefinitely. Network protocols hit the same issue (Ethernet collisions), and the same techniques help: jittered exponential back-off reduces repeated collisions, a retry limit bounds the attempts, and a consistent lock order can break symmetry. Livelocks show up as high CPU with threads `RUNNABLE` or `TIMED_WAITING` in retry loops, and successive dumps show different stacks but no progress metric moving.",
       m: M(["flowchart LR",
         "  A[\"T1: lock A, tryLock B fails\"]:::s3 --> R1[\"release A, sleep 10 ms\"]:::s3 --> A",
         "  B[\"T2: lock B, tryLock A fails\"]:::s3 --> R2[\"release B, sleep 10 ms\"]:::s3 --> B",
@@ -315,7 +315,7 @@ System.out.println(f.get()); pool.shutdownNow();`, options: ["x", "stuck", "null
       { q: "Which API finds deadlocked threads programmatically?", options: ["Thread.getAllStackTraces().deadlocks()", "ThreadMXBean.findDeadlockedThreads()", "Runtime.findDeadlocks()", "System.gc()"], answer: 1, why: "It covers monitors and ownable synchronizers like ReentrantLock." },
       { q: "Why is calling a listener inside a synchronized method risky?", options: ["Listeners are slow to compile", "The listener may take other locks or block, creating lock-order cycles you can't see", "synchronized forbids method calls", "It disables JIT"], answer: 1, why: "Make open calls: update state under the lock, call out after releasing." },
       { q: "What does `new ReentrantLock(true)` trade?", options: ["Fairness for safety", "Lower throughput for FIFO-ish fairness that reduces starvation", "Nothing", "Reentrancy for speed"], answer: 1, why: "Barging is disabled, so handoffs are slower." },
-      { q: "How does tryLock with timeout prevent deadlock?", options: ["It preempts other threads", "A thread that can't get the second lock releases the first and retries, breaking hold-and-wait", "It orders locks automatically", "It makes locks reentrant"], answer: 1, why: "Add jittered back-off and a retry limit to avoid livelock." }
+      { q: "How does tryLock with timeout prevent deadlock?", options: ["It preempts other threads", "A thread that can't get the second lock releases the first and retries, breaking hold-and-wait", "It orders locks automatically", "It makes locks reentrant"], answer: 1, why: "Jittered back-off reduces the chance of repeating a collision. Set a retry limit to bound the work." }
     ],
     cheatsheet: {
       table: [

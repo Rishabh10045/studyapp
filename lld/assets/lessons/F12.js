@@ -46,7 +46,7 @@ System.out.println(new WebController().placeOrder("asha", List.of("PEN", "INK"))
       points: ["A facade **adds no new capability**: everything it does, a client could do by calling the subsystem", "Facades are usually stateless and often a single instance per subsystem"] },
     impl: {
       title: "Java implementation: a checkout facade with compensation",
-      text: "The facade runs the steps in order and **compensates** if a later step fails: release the stock hold if payment fails, refund if shipping can't be booked. That rollback logic is exactly what callers used to duplicate (and get wrong). Subsystem classes are injected, so the facade is easy to test with fakes.",
+      text: "The facade coordinates the required steps and compensates for the known failures simulated here: release stock after a declined payment, or refund and release stock if shipping definitively fails. A receipt delivery failure leaves the successful checkout intact. In production a timeout can hide a successful charge, so reconcile the outcome by payment id or idempotency key before retrying or compensating. Record and retry failed compensations with a durable workflow.",
       code: `record Cart(String user, Map<String, Integer> items) {}
 record Receipt(String orderId, long paise, String paymentId, String awb) {}
 class CheckoutFailed extends RuntimeException { CheckoutFailed(String m) { super(m); } }
@@ -71,8 +71,8 @@ class CheckoutFacade {
     CheckoutFacade(Inventory i, Pricing p, Payments pa, Shipping s, Notifier n) { inv = i; pricing = p; pay = pa; ship = s; notify = n; }
 
     Receipt checkout(Cart cart) {
-        String hold = inv.reserve(cart);
         long total = pricing.total(cart);
+        String hold = inv.reserve(cart);
         String paymentId;
         try { paymentId = pay.charge(cart.user(), total); }
         catch (RuntimeException e) { inv.release(hold); throw new CheckoutFailed("payment: " + e.getMessage()); }   // compensate
@@ -80,13 +80,25 @@ class CheckoutFacade {
         try { awb = ship.book(cart); }
         catch (RuntimeException e) { pay.refund(paymentId); inv.release(hold); throw new CheckoutFailed("shipping: " + e.getMessage()); }
         Receipt r = new Receipt("ORD-" + Math.abs(hold.hashCode() % 1000), total, paymentId, awb);
-        notify.receipt(cart.user(), r);                       // best-effort: a failed email shouldn't undo the order
+        try {
+            notify.receipt(cart.user(), r);
+        } catch (RuntimeException e) {
+            // Report delivery failure separately from checkout success.
+            System.err.println("Receipt delivery failed for " + r.orderId());
+        }
         return r;
     }
 }
 
 CheckoutFacade shop = new CheckoutFacade(new Inventory(), new Pricing(), new Payments(), new Shipping(), new Notifier());
 System.out.println(shop.checkout(new Cart("asha", Map.of("PEN", 2))));
+Notifier unavailable = new Notifier() {
+    @Override void receipt(String user, Receipt receipt) {
+        throw new IllegalStateException("mail service unavailable");
+    }
+};
+CheckoutFacade mailDown = new CheckoutFacade(new Inventory(), new Pricing(), new Payments(), new Shipping(), unavailable);
+System.out.println("Checkout still succeeded: " + mailDown.checkout(new Cart("dev", Map.of("PEN", 1))).orderId());
 try { shop.checkout(new Cart("broke", Map.of("PEN", 1))); } catch (CheckoutFailed e) { System.out.println("failed -> " + e.getMessage()); }` },
     variants: [
       { title: "Facade vs service layer vs API gateway",

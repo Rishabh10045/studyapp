@@ -179,7 +179,7 @@ try (ExecutorService virtual = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 System.out.println("1000 tasks → ThreadLocal values created: platform pool " + platformCreations + ", virtual threads " + creations.get());` },
     { title: "Scoped values (Java 21 preview)",
-      text: "`ScopedValue<T>` (JEP 446, preview in Java 21, finalised in Java 25 by JEP 506) is designed to replace ThreadLocal for **context**. A value is **bound for the duration of a call**: `ScopedValue.where(USER, alice).run(() -> …)`; code inside (at any depth) reads `USER.get()`; when `run` returns the binding is gone, so nothing can leak to the next request. Values are **immutable** (no `set`), lookups are cheap, and they're automatically **inherited by subtasks forked in a `StructuredTaskScope`** (J25) without copying. Needs `--enable-preview` on Java 21.",
+      text: "`ScopedValue<T>` (JEP 446, preview in Java 21, finalised in Java 25 by JEP 506) is designed to replace ThreadLocal for **context**. A value is **bound for the duration of a call**: `ScopedValue.where(USER, alice).run(() -> …)`; code inside (at any depth) reads `USER.get()`; when `run` returns the binding is gone, so nothing can leak to the next request. The **binding** is read-only inside its scope. The value may reference a mutable object, so prefer immutable payloads when sharing it. Lookups are cheap, and bindings are automatically **inherited by subtasks forked in a `StructuredTaskScope`** (J25) without copying. Needs `--enable-preview` on Java 21.",
       lang: "java",
       code: `static final ScopedValue<String> USER = ScopedValue.newInstance();
 
@@ -197,7 +197,7 @@ class BookingService {
 // The widget's ScopedValue mode was recorded with: java --enable-preview --source 21`, noCompile: true,
       points: ["`USER.get()` outside any binding throws `NoSuchElementException`; check `isBound()` or use `orElse`"] },
     { title: "Rebinding and nesting",
-      text: "A scoped value can't be changed inside its scope, but a nested call can **rebind** it for a narrower scope (for example, running part of a request as a system user); when the inner `run` returns, the outer binding is visible again. This gives a clear, one-way flow of context down the call stack, unlike ThreadLocal where any method can `set` and surprise its callers. `where(...).call(...)` returns a value; you can bind several values in one `where(A, a).where(B, b)` chain.",
+      text: "A scoped binding has no setter. A nested call can **rebind** it for a narrower scope (for example, running part of a request as a system user); when the inner `run` returns, the outer binding is visible again. This gives a clear, one-way flow of context down the call stack, unlike ThreadLocal where any method can `set` and surprise its callers. `where(...).call(...)` returns a value; you can bind several values in one `where(A, a).where(B, b)` chain.",
       lang: "java",
       code: `static final ScopedValue<String> USER = ScopedValue.newInstance();
 static final ScopedValue<String> TENANT = ScopedValue.newInstance();
@@ -214,7 +214,7 @@ String result = ScopedValue.where(USER, "alice").where(TENANT, "acme").call(() -
       table: [
         ["", "Method parameters", "ThreadLocal", "ScopedValue"],
         ["Visibility of dependency", "Explicit", "Hidden", "Hidden but bounded"],
-        ["Mutability", "As designed", "Any code can set()", "Immutable; rebind in nested scope"],
+        ["Binding", "As designed", "Thread can call set()", "Read-only binding; rebind in nested scope"],
         ["Lifetime", "The call", "Until remove() or thread death", "The bound call"],
         ["Leaks on pooled threads", "No", "Yes if not removed", "No"],
         ["Crosses threads", "Pass it", "Manual capture/restore", "Inherited by StructuredTaskScope forks"],
@@ -275,7 +275,7 @@ t.start(); t.join();`, options: ["main-value", "null", "Exception", "Empty strin
         ["Spring", "`TaskDecorator`, `DelegatingSecurityContextExecutor`, Micrometer context-propagation"]],
       cards: [
         { title: "ThreadLocal rules", items: ["static final", "remove() in finally", "Small values", "Not across threads", "No Inheritable with pools"] },
-        { title: "ScopedValue", items: ["Immutable", "Bound for a call", "Rebind in nested scope", "Inherited by StructuredTaskScope", "Preview in 21, final in 25"] },
+        { title: "ScopedValue", items: ["Read-only binding", "Bound for a call", "Rebind in nested scope", "Inherited by StructuredTaskScope", "Preview in 21, final in 25"] },
         { title: "Say in interviews", items: ["Map lives in the Thread", "Weak key, strong value", "Pool reuse → leaks", "Capture/restore for async", "Scoped values for virtual threads"] }]
     },
     practice: [
@@ -331,7 +331,7 @@ pool.shutdown();` },
           "Virtual threads inherit by default; this can be disabled per builder."] },
       { level: "Medium", q: "What are scoped values and how do they improve on ThreadLocal?",
         a: ["ScopedValue (JEP 446 preview in 21, final in 25): a value bound with `where(SV, v).run(...)` visible to code called within that run.",
-          "Immutable: no set; nested scopes can rebind temporarily.",
+          "No setter for the binding. Nested scopes can rebind temporarily. Mutability of the referenced object depends on the payload type.",
           "Bounded lifetime: binding ends when run/call returns, so no cleanup and no leaks on reused threads.",
           "Efficient lookups and automatic inheritance into StructuredTaskScope subtasks without copying maps, which suits millions of virtual threads."] },
       { level: "Hard", q: "After an incident, logs show user A's requests occasionally processed with user B's tenant id. The code stores tenant in a ThreadLocal set by a filter. Diagnose and fix.",
@@ -357,7 +357,7 @@ pool.shutdown();` },
       "Pooled threads are reused: set in try, remove in finally, or context and memory leak.",
       "Context doesn't follow work to other threads; capture and restore it (TaskDecorator, context-propagation).",
       "InheritableThreadLocal copies only at thread creation; it doesn't fit pools.",
-      "ScopedValue binds immutable context for a call, can't leak, and suits virtual threads and structured concurrency."
+      "ScopedValue creates a read-only binding for a call and suits virtual threads and structured concurrency. Use immutable payloads when sharing context."
     ]
   });
 })();

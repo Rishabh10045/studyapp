@@ -312,10 +312,37 @@
   }
   var seq = 0;
   /* Render Mermaid source into element el; falls back to showing the source if Mermaid failed to load. */
-  function renderDiagram(el, src) {
+  function renderDiagram(el, src, title) {
     if (!initMermaid()) { el.innerHTML = "<pre class='fallback'>" + esc(src) + "</pre>"; return Promise.resolve(); }
     var id = "mmd" + (++seq);
-    return window.mermaid.render(id, src).then(function (r) { el.innerHTML = r.svg; }).catch(function (err) {
+    return window.mermaid.render(id, src).then(function (r) {
+      el.innerHTML = r.svg;
+      var heading = el.closest("section")?.querySelector("h2");
+      var label = title || heading?.textContent.trim() || "Lesson";
+      var svg = el.querySelector("svg");
+      if (!svg) return;
+      svg.classList.add("readable-diagram");
+      var width = svg.viewBox.baseVal.width;
+      if (width) svg.style.setProperty("--diagram-readable-width", Math.ceil(width * 0.9) + "px");
+      if (!svg.hasAttribute("aria-labelledby")) {
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-label", label + " diagram");
+        var labels = Array.from(svg.querySelectorAll("text, foreignObject"), function (node) {
+          return node.textContent.trim();
+        }).filter(Boolean);
+        if (labels.length) svg.setAttribute("aria-description", Array.from(new Set(labels)).join(". "));
+      }
+      el.tabIndex = 0;
+      el.setAttribute("role", "region");
+      el.setAttribute("aria-label", label + " diagram. Scroll horizontally if needed.");
+      if (el.scrollWidth > el.clientWidth + 1) {
+        var hint = document.createElement("p");
+        hint.className = "diagram-scroll-hint";
+        hint.textContent = "Scroll horizontally to view the full diagram";
+        hint.setAttribute("aria-hidden", "true");
+        el.insertBefore(hint, svg);
+      }
+    }).catch(function (err) {
       el.innerHTML = "<pre class='fallback'>" + esc(src) + "</pre>";
       if (window.console) console.error("Mermaid render failed", err);
     });

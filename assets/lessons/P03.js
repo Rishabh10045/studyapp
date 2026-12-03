@@ -44,14 +44,14 @@
         p: ["allow(key, rule) → {allowed, remaining, reset_at}", "Rules (YAML/DB): {match: route + tier, algorithm: token_bucket, rate: 2000/min, burst: 200}", "Rules service pushes or gateways poll and cache rules", "Response headers to clients: Retry-After, X-RateLimit-Limit / -Remaining / -Reset"],
         m: "flowchart LR\n  ADMIN[\"Admin / config repo\"] --> RS[(\"Rules store\")]:::s1 --> GW[\"Gateways cache rules\"]:::s0\n  GW --> CHK[\"allow(key, rule)\"]" },
       { t: "4. Algorithm choice", x: "Recap of F19 — choose and justify.",
-        table: [["Algorithm", "Memory", "Bursts", "Accuracy"], ["Token bucket", "2 values/key", "Allows up to capacity", "Good"], ["Fixed window", "1 counter/key", "2× at boundaries", "Rough"], ["Sliding window log", "1 entry/request", "None", "Exact"], ["Sliding window counter", "2 counters/key", "Smoothed", "Approximate, good"]],
+        table: [["Algorithm", "Memory", "Bursts", "Accuracy"], ["Token bucket", "2 values/key", "Allows up to capacity", "Good"], ["Fixed window", "1 counter/key", "2× at boundaries", "Rough"], ["Sliding window log", "1 entry/request", "Up to the limit if capacity is unused", "Exact window count"], ["Sliding window counter", "2 counters/key", "Smoothed", "Approximate, good"]],
         p: ["Common default: token bucket (bursts OK, cheap) or sliding window counter"],
-        m: "flowchart LR\n  N{\"Need bursts?\"} -->|\"yes\"| TB[\"Token bucket\"]:::s0\n  N -->|\"no, smooth\"| SW[\"Sliding window counter\"]:::s2" },
+        m: "flowchart LR\n  N{\"Need bursts?\"} -->|\"yes\"| TB[\"Token bucket\"]:::s0\n  N -->|\"strict rolling count\"| SW[\"Sliding window log\"]:::s2\n  N -->|\"pace output\"| L[\"Bounded queue with timed release\"]:::s1" },
       { t: "5. High-level architecture", x: "Limiter as middleware in the API gateway, backed by Redis.",
         m: "flowchart LR\n  C[\"Clients\"] --> EDGE[\"CDN / WAF (per-IP floods)\"]:::s2 --> LB[\"Load balancer\"]\n  LB --> GW1[\"Gateway + limiter\"]:::s0\n  LB --> GW2[\"Gateway + limiter\"]:::s0\n  GW1 --> R[(\"Redis cluster\")]:::s1\n  GW2 --> R\n  GW1 --> SVC[\"Backend services\"]\n  RULES[\"Rules service\"] --> GW1\n  RULES --> GW2\n  GW1 -.-> MET[\"Metrics: allowed / limited per rule\"]",
         p: ["Alternative: a separate rate-limit service (e.g. Envoy's global rate limit service) called over gRPC", "Layered: coarse per-IP at the edge, precise per-key at the gateway"] },
       { t: "6. Deep dive: atomic counters in Redis", x: "Read-modify-write across many gateways must be atomic.",
-        p: ["Token bucket in a Lua script: read tokens + timestamp, refill by elapsed time, take one if available, write back, set TTL — all atomic in Redis", "Fixed window: INCR key; on first increment set EXPIRE", "Use Redis Cluster; key = rl:{api_key}:{rule} so each key lives on one shard", "Pipelining and connection pools keep the extra latency ~sub-millisecond in-region"],
+        p: ["Token bucket in a Lua script: read tokens + timestamp, refill by elapsed time, take one if available, write back and set an idle expiry long enough for a spent bucket to refill. Do this atomically.", "Fixed window: in one Lua script, INCR the window key and set its expiry on the first increment. Separate requests risk an unexpired counter if the gateway crashes.", "Use Redis Cluster; key = rl:{api_key}:{rule} so each key lives on one shard", "Connection reuse and in-region placement reduce overhead. Measure latency. Pipelining alone does not protect the state transition."],
         m: "sequenceDiagram\n  participant G as Gateway\n  participant R as Redis\n  G->>R: EVALSHA token_bucket rl:{k42}:search now rate burst\n  Note over R: refill, check, decrement atomically\n  R-->>G: allowed=1, remaining=37\n  G->>G: forward request" },
       { t: "7. Deep dive: accuracy vs latency", x: "A Redis call per request is exact but adds load and a dependency. Alternatives trade accuracy.",
         p: ["Local-only (limit ÷ N per node): no network, but unfair if traffic is uneven across nodes", "Local + async sync: count locally, push deltas every ~1 s; slight over-admission", "Sticky routing by key (consistent hashing, F13) → each key's counter lives on one node", "Pick based on how strict the limit must be (billing vs abuse protection)"],
@@ -64,7 +64,10 @@
         m: "flowchart LR\n  A[\"Accuracy\"]:::s0 <--> L[\"Latency\"]:::s1\n  L <--> AV[\"Availability\"]:::s2" },
       { t: "10. Wrap-up", x: "30-second summary.",
         p: ["Token bucket per (key, rule) in the API gateway", "State in a Redis cluster updated by an atomic Lua script; TTL for idle keys", "Rules service with hot reload; per-IP limits at the edge", "429 + Retry-After + quota headers; clients back off with jitter", "Fail open with local fallback; per-region quotas for multi-region"],
-        m: "flowchart LR\n  E[\"Edge per-IP\"]:::s2 --> G[\"Gateway token bucket\"]:::s0 --> R[(\"Redis Lua\")]:::s1\n  G --> H[\"429 + headers\"]" }
+        m: "flowchart LR\n  E[\"Edge per-IP\"]:::s2 --> G[\"Gateway token bucket\"]:::s0 --> R[(\"Redis Lua\")]:::s1\n  G --> H[\"429 + headers\"]" },
+      { t: "Follow-up: wait briefly or reject", x: "A product team allows a caller to wait up to 100 ms for capacity. The default design still rejects immediately.",
+        p: ["Example: at one token every 50 ms and zero tokens left, the next two callers can start at 50 ms and 100 ms. A third would exceed the budget, so return 429 with Retry-After.", "Bound both queued requests and queue time. Respect cancellation and account for wait time in the end-to-end deadline.", "If many gateways can queue the same key, bound the combined queue or route the key to a single queue owner. Consume a token when the request can start."],
+        m: `flowchart LR\n  Q["Empty bucket: 1 token every 50 ms"]:::s1 --> A["Caller 1 starts at 50 ms"]:::s0\n  A --> B["Caller 2 starts at 100 ms"]:::s0\n  B --> C["Caller 3 exceeds 100 ms budget: 429"]:::bad` }
     ],
     widget: { heading: "Distributed limiter accuracy explorer", caption: "One client sends twice its 1,000/min limit. Compare local, central and hybrid counting across many gateway nodes.", render: widget },
     examples: [
@@ -79,7 +82,7 @@
       "Only IP-based keys for authenticated APIs",
       "Global synchronous counters across regions (latency explosion)",
       "No visibility: can't tell which rule is rejecting whom",
-      "Forgetting TTLs, so idle keys fill memory"
+      "Setting a first-use TTL in a separate command, so a crash can leave keys behind"
     ],
     quiz: [
       ["Why use a Lua script for a Redis token bucket?", ["It's faster to write", "It makes the read-refill-decrement sequence atomic", "Redis requires it", "To encrypt the key"], 1, "Concurrent gateways can't interleave inside one script."],
@@ -89,7 +92,8 @@
       ["Which header tells clients when to retry?", ["Location", "Retry-After", "ETag", "Content-Length"], 1, "Sent with 429 (or 503)."],
       ["Memory for 10 M token-bucket keys at ~100 bytes each?", ["~1 MB", "~1 GB", "~1 TB", "~100 GB"], 1, "10⁷ × 100 B = 10⁹ B."],
       ["Where should per-IP flood protection live?", ["Deep inside each service", "At the edge (CDN/WAF)", "In the database", "In the client"], 1, "Stop floods before they cost you."],
-      ["Why include the rule in the Redis key (rl:{key}:{rule})?", ["Different rules for the same client need separate counters", "Redis requires two parts", "It compresses data", "For TLS"], 0, "E.g. global limit and /search limit counted separately."]
+      ["Why include the rule in the Redis key (rl:{key}:{rule})?", ["Different rules for the same client need separate counters", "Redis requires two parts", "It compresses data", "For TLS"], 0, "E.g. global limit and /search limit counted separately."],
+      ["Why should a fixed-window counter set first-use expiry in the same script as INCR?", ["To remove the boundary burst", "A crash between separate commands can leave a key without expiry", "Redis cannot store integers", "It makes the counter global across regions"], 1, "The script prevents an interrupted request from leaving the counter without its initial expiry."]
     ],
     practice: {
       q: "The interviewer asks: 'Some enterprise customers want limits on concurrent in-flight requests (max 50 at once), not just requests per minute. Add that.'",

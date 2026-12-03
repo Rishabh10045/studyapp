@@ -146,7 +146,7 @@ try {
 } catch (ConcurrentModificationException e) { System.out.println("HashSet: CME (its hasNext() doesn't use size)"); }`,
       analogy: "A smoke detector that sometimes doesn't beep: great when it does, but you still don't play with matches indoors." },
     { title: "Three iterator guarantees",
-      text: "Every JDK collection documents one of three iterator behaviours. **Fail-fast** (most of `java.util`): throw CME on a detected concurrent change. **Snapshot / fail-safe** (`CopyOnWriteArrayList`, `CopyOnWriteArraySet`): iterate over an immutable copy, never throw, never see later changes. **Weakly consistent** (`ConcurrentHashMap`, `ConcurrentSkipListMap`, `ConcurrentLinkedQueue`, most `java.util.concurrent`): never throw, visit each element at most once, and *may* reflect changes made after the iterator was created.",
+      text: "Common collections document different guarantees. **Fail-fast** iterators on `ArrayList` and `HashMap` may throw CME when they detect a structural change. **Snapshot** iterators on copy-on-write collections read a fixed array snapshot. **Weakly consistent** iterators on `ConcurrentHashMap` and `ConcurrentLinkedQueue` can run while the collection changes and may reflect some updates. They do not throw CME for those changes.",
       m: M(["flowchart LR",
         "  C[\"Change during iteration\"]:::s0 --> FF[\"Fail-fast<br/>ArrayList, HashMap, TreeMap\"]:::bad",
         "  C --> SN[\"Snapshot<br/>CopyOnWriteArrayList\"]:::s2",
@@ -160,7 +160,7 @@ try {
         ["Fail-fast", "Usually (best effort)", "n/a", "Cheap counter check", "`ArrayList`, `HashMap`, `HashSet`, `TreeMap`, `ArrayDeque`"],
         ["Snapshot", "Never", "No", "Copy of the array on every write", "`CopyOnWriteArrayList/Set`"],
         ["Weakly consistent", "Never", "Maybe", "None extra", "`ConcurrentHashMap`, `ConcurrentSkipListMap`, `ConcurrentLinkedQueue`, `LinkedBlockingQueue`"]],
-      points: ["\"Fail-safe\" is an informal term; the JDK docs say \"snapshot\" and \"weakly consistent\"", "Weakly consistent iterators are safe to use from many threads at once"] },
+      points: ["\"Fail-safe\" is an informal term; the JDK docs say \"snapshot\" and \"weakly consistent\"", "An iterator can coexist with concurrent collection updates. Give each iterator to one thread unless the API documents shared iterator access."] },
     { title: "Why ordinary collections break under threads",
       text: "`HashMap`, `ArrayList` and friends aren't thread-safe: concurrent `put`s can lose entries, corrupt bins during resize, or make `size` wrong. Even a thread-safe map doesn't make **compound actions** atomic: `get` then `put`, or check-then-act (`if (!map.containsKey(k)) map.put(k, v)`), races between the two calls. Here four threads increment one counter 10,000 times each: the get-then-put version loses updates; `merge` is a single atomic operation.",
       code: `ConcurrentHashMap<String, Integer> racy = new ConcurrentHashMap<>(), atomic = new ConcurrentHashMap<>();
@@ -476,7 +476,7 @@ System.out.println(sb);`,
           "`lastRet = -1` enforces the contract that `remove()` is allowed once per `next()`."] }
     ],
     recap: [
-      "For-each uses an `Iterator`; `modCount` vs `expectedModCount` makes `java.util` iterators fail-fast, even in one thread.",
+      "For-each over a collection uses an iterator. ArrayList and HashMap use modification counts for best-effort fail-fast checks, even in one thread.",
       "Remove via `it.remove()`, `removeIf` or views; never `list.remove` inside for-each, and don't trust missing CMEs.",
       "Three guarantees: fail-fast, snapshot (`CopyOnWriteArrayList`), weakly consistent (`ConcurrentHashMap` and most of `java.util.concurrent`).",
       "ConcurrentHashMap: lock-free reads, CAS for empty bins, per-bin locks, cooperative resize, no nulls; use `merge`/`compute`/`putIfAbsent` for compound actions.",

@@ -72,7 +72,7 @@
 
   var SLIDES = [
     { title: "Background work inside a Spring app",
-      text: "Not everything should happen while the user waits. Sending an email, generating a PDF, calling a slow partner API or recalculating recommendations can run **in the background** on another thread, so the request returns quickly. Spring gives two tools: **`@Async`** runs a method on a thread pool when it is called, and **`@Scheduled`** runs a method on a timer (every N ms or on a cron). Both are **in-process and in-memory**: if the pod dies, queued work is lost, and every pod runs its own schedules. For work that must survive crashes or run exactly once across a cluster you need more (ShedLock, a message queue like Kafka in S13, Quartz, Spring Batch).",
+      text: "Not everything should happen while the user waits. In-memory async jobs disappear when the process stops, so use durable storage or a broker when work must survive a restart. Sending an email, generating a PDF, calling a slow partner API or recalculating recommendations can run **in the background** on another thread, so the request returns quickly. Spring gives two tools: **`@Async`** runs a method on a thread pool when it is called, and **`@Scheduled`** runs a method on a timer (every N ms or on a cron). Both are **in-process and in-memory**: if the pod dies, queued work is lost, and every pod runs its own schedules. For work that must survive crashes or run exactly once across a cluster you need more (ShedLock, a message queue like Kafka in S13, Quartz, Spring Batch).",
       m: M(["flowchart LR",
         "  R[\"HTTP request thread\"]:::s1 -->|\"@Async call returns at once\"| Q[\"executor queue\"]:::s2",
         "  Q --> W[\"task-1 … task-N\"]:::s4",
@@ -165,7 +165,7 @@ tx.executeWithoutResult(s -> {
 ctx.close();`,
       analogy: "Handing a task to a colleague doesn't hand over your badge, your open bank session or your sticky notes; you have to pass along what they need." },
     { title: "Composing async work with CompletableFuture",
-      text: "Futures from `@Async` methods compose like any `CompletableFuture` (J20): run independent calls **in parallel** and combine them with `thenCombine` or `allOf`, add **timeouts** with `orTimeout`/`completeOnTimeout`, and provide **fallbacks** with `exceptionally`. This fan-out is how a product page gathers price, stock and reviews from three services in the time of the slowest one. Watch the pool: if async methods block waiting on other async methods from the **same bounded pool**, you can deadlock it.",
+      text: "Futures from `@Async` methods compose like any `CompletableFuture` (J22): run independent calls **in parallel** and combine them with `thenCombine` or `allOf`, add **timeouts** with `orTimeout`/`completeOnTimeout`, and provide **fallbacks** with `exceptionally`. This fan-out is how a product page gathers price, stock and reviews from three services in the time of the slowest one. Watch the pool: if async methods block waiting on other async methods from the **same bounded pool**, you can deadlock it.",
       code: `@Service class Product {
     @Async public CompletableFuture<Integer> price() { nap(150); return CompletableFuture.completedFuture(120); }
     @Async public CompletableFuture<Integer> stock() { nap(100); return CompletableFuture.completedFuture(7); }
@@ -241,7 +241,7 @@ ctx.getBean(JdbcTemplate.class).queryForList("SELECT name, lock_until > locked_a
 ctx.close();`,
       analogy: "One key to the storeroom hangs at reception: whoever takes it does the stock count; the others see the empty hook and carry on." },
     { title: "Virtual threads in Spring Boot",
-      text: "From Boot 3.2 on Java 21, **`spring.threads.virtual.enabled=true`** switches Tomcat request handling, the `applicationTaskExecutor` (now a `SimpleAsyncTaskExecutor` that starts a virtual thread per task) and the scheduler to **virtual threads** (J24). Blocking I/O in `@Async` methods then costs almost nothing, so you no longer size pools for I/O-bound work. But nothing limits concurrency any more: protect downstream systems with a semaphore, a bulkhead (S14) or the executor's `concurrencyLimit`. Watch for **pinning** (`synchronized` around I/O on older JDKs; JDK 24 removes most of it) and keep CPU-heavy work on a bounded platform-thread pool.",
+      text: "From Boot 3.2 on Java 21, **`spring.threads.virtual.enabled=true`** switches Tomcat request handling, the `applicationTaskExecutor` (now a `SimpleAsyncTaskExecutor` that starts a virtual thread per task) and the scheduler to **virtual threads** (J25). Blocking I/O can release carrier threads in supported cases, while each task still uses memory and downstream connections. Use an explicit concurrency budget and protect downstream systems with a semaphore, a bulkhead (S14) or the executor's `concurrencyLimit`. Watch for **pinning** (`synchronized` around I/O on older JDKs; JDK 24 removes most of it) and keep CPU-heavy work on a bounded platform-thread pool.",
       code: `@Service class Io {
     @Async public CompletableFuture<String> call() {
         try { Thread.sleep(200); } catch (InterruptedException e) { }

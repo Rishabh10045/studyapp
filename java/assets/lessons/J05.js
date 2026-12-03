@@ -419,7 +419,7 @@ for (int round = 0; round < 2; round++) {                    // second round = w
         ["Hierarchy", "Throwable → Error | Exception → RuntimeException (unchecked)"],
         ["Checked", "Catch or declare; recoverable, outside your control"],
         ["Catch order", "Specific first; multi-catch for unrelated types"],
-        ["finally", "Always runs (except JVM halt); never return/throw from it"],
+        ["finally", "Runs when control exits try/catch; avoid returning or throwing from it"],
         ["Return + finally", "Return value captured before finally"],
         ["try-with-resources", "AutoCloseable; reverse close; suppressed exceptions"],
         ["Translate", "`new DomainException(msg, cause)` at boundaries"],
@@ -544,7 +544,7 @@ ses.scheduleAtFixedRate(() -> {
     ],
     recap: [
       "Throwable → Error (don't catch) | Exception → checked (catch or declare) | RuntimeException (unchecked: bugs and broken preconditions).",
-      "Catch specific types first; finally always runs except on JVM halt; never return or throw from finally; return values are captured before finally.",
+      "Catch specific types first. When control exits try or catch, finally runs before it leaves, even on a return or throw. Process termination or code that never exits can prevent cleanup. Avoid returning from finally, which can replace an earlier result.",
       "try-with-resources closes in reverse order and keeps close failures as suppressed exceptions.",
       "Custom exceptions carry context; translate at boundaries and always chain the cause; log once where you handle.",
       "Restore the interrupt flag, fail fast with clear messages, and don't use exceptions for normal control flow."
